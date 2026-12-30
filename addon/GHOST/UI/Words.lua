@@ -7,10 +7,10 @@ local KEY_W, KEY_H, KEY_GAP = 32, 34, 4
 local KEYS = { "qwertyuiop", "asdfghjkl", "zxcvbnm" }
 local WIDE = 52
 local PAD = 12
-local NOTE_H, LEGEND_H = 22, 20
+local NOTE_H, LEGEND_H = 32, 20
 local BLANK = " "
 local TRY_W = 46
-local MODE_H, TAB_H, TAB_GAP = 54, 44, 8
+local MODE_H, TAB_H = 40, 28
 local BLINK = 0.5
 local POP_SCALE = 0.8
 local MAX_SCALE = 1.3
@@ -41,41 +41,21 @@ local function box(parent, w, h, font)
     return t
 end
 
-local function dailyState()
-    local t = W():Today()
-    if t.done then return t.done <= W().TRIES and "Solved today" or "Missed today" end
-    return #t.tries > 0 and (#t.tries .. " of " .. W().TRIES .. " tries") or "New word today"
-end
-
 local function newTabs(parent, width, onPick)
-    local tabs = CreateFrame("Frame", nil, parent)
-    tabs:SetSize(width, TAB_H)
-    tabs.buttons = {}
-    for i, c in ipairs({ { "daily", "Daily word" }, { "endless", "Warcraft words" } }) do
-        local b = box(tabs, (width - TAB_GAP) / 2, TAB_H, "GameFontNormalLarge")
-        b:SetPoint("LEFT", (i - 1) * (width + TAB_GAP) / 2, 0)
-        b.text:SetText(c[2])
-        b.text:ClearAllPoints()
-        b.text:SetPoint("TOP", 0, -6)
-        b.fill:SetPoint("TOPLEFT", 2, -2)
-        b.fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        b.sub = UI:Text(b, "GameFontHighlightSmall")
-        b.sub:SetPoint("BOTTOM", 0, 6)
-        b.sub:SetJustifyH("CENTER")
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        UI.Shade(hl, "hover")
-        b.value = c[1]
-        b:SetScript("OnClick", function() onPick(c[1]) end)
-        tabs.buttons[i] = b
+    local tabs = UI:Segment(parent, width, { { "daily", "Daily word" }, { "endless", "Warcraft words" } }, onPick)
+    tabs.pad, tabs.gap = 0, TILE_GAP
+    tabs:SetHeight(TAB_H)
+    for _, b in ipairs(tabs.buttons) do
+        b.minWidth = (width - TILE_GAP) / 2
+        b:SetSize(b.minWidth, TAB_H)
+        b.label:SetFontObject(UI.Font("GameFontNormal"))
     end
+    tabs:Place()
+    local pick = tabs.SetSelected
     function tabs:SetSelected(value)
+        pick(self, value)
         for _, b in ipairs(self.buttons) do
-            local on = b.value == value
-            b:Look(on and "key" or "empty", on and "active" or "ready")
-            if on then UI.Accent(b.text) else UI.Tint(b.text, "body") end
-            b.sub:SetText(b.value == "daily" and dailyState() or "Endless play")
-            UI.Tint(b.sub, on and "body" or "dim")
+            if b.on then UI.Accent(b.label) else UI.Tint(b.label, "body") end
         end
     end
     return tabs
@@ -109,12 +89,7 @@ local function newPage(area, bar, opts)
     P.play:SetSize(fullW, fullH)
     P.play:SetPoint("TOP", 0, 0)
 
-    P.modes = newTabs(P.play, keysW, function(v)
-        ns.char = ns.char or {}
-        ns.char.wdEndless = v == "endless" or nil
-        ns:Fire("WORDS_CHANGED")
-        P:Focus()
-    end)
+    P.modes = newTabs(P.play, gridW, function(v) P:Mode(v) end)
     P.modes:SetPoint("TOP", 0, -PAD)
 
     P.input = CreateFrame("EditBox", nil, P.play)
@@ -152,7 +127,7 @@ local function newPage(area, bar, opts)
     P.try:Hide()
 
     P.note = UI:Text(P.play, "GameFontHighlight")
-    P.note:SetPoint("TOP", P.grid, "BOTTOM", 0, -4)
+    P.note:SetPoint("CENTER", P.grid, "BOTTOM", 0, -NOTE_H / 2)
     P.note:SetWidth(keysW)
     P.note:SetJustifyH("CENTER")
     P.note:SetWordWrap(false)
@@ -191,6 +166,11 @@ local function newPage(area, bar, opts)
         if wide then add("back", WIDE, "Delete") end
     end
 
+    P.more = UI:Button(P.play, "Play Warcraft words", 160, function() P:Mode("endless") end)
+    P.more:SetHeight(28)
+    P.more:SetPoint("TOP", P.board3, "TOP", 0, -10)
+    P.more:Hide()
+
     P.legend = CreateFrame("Frame", nil, P.play)
     P.legend:SetHeight(LEGEND_H)
     P.legend:SetPoint("TOP", P.board3, "BOTTOM", 0, -8)
@@ -226,6 +206,13 @@ local function newPage(area, bar, opts)
         local scale = math.min(w / fullW, h / fullH, MAX_SCALE)
         if scale ~= scale or scale < 0.5 then scale = 0.5 end
         self.play:SetScale(scale)
+    end
+
+    function P:Mode(v)
+        ns.char = ns.char or {}
+        ns.char.wdEndless = v == "endless" or nil
+        ns:Fire("WORDS_CHANGED")
+        self:Focus()
     end
 
     function P:Next()
@@ -282,7 +269,7 @@ local function newPage(area, bar, opts)
             return word .. UI.Hex("dim") .. "   Next word in " .. wait .. "|r"
         end
         if self.input:HasFocus() then return UI.Hex("dim") .. "Type a word, Escape stops typing|r" end
-        return UI.Hex("gold") .. "Click the board to type|r"
+        return UI.Hex("body") .. "Click the board to type|r"
     end
 
     function P:Paint()
@@ -328,6 +315,9 @@ local function newPage(area, bar, opts)
         end
         self.board.bar.right:SetText(t.day and ("Word " .. W().Number(t.day)) or "Unranked")
         self.note:SetText(self:Note(t))
+        local spent = t.day ~= nil and t.done ~= nil
+        self.more:SetShown(spent)
+        self.board3:SetShown(not spent)
         self.legend:Place()
     end
 

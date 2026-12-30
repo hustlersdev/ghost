@@ -6,8 +6,9 @@ local tip = Parts.Tip
 local CARD_W, CARD_H = 60, 84
 local GAP_X, GAP_Y = 8, 14
 local EDGE = 10
-local COLUMN_H, POP_COLUMN_H = 330, 280
-local OPEN_STEP, SHUT_STEP, FAN = 26, 10, 36
+local COLUMN_H, POP_COLUMN_H = 340, 300
+local OPEN_STEP, SHUT_STEP, FAN = 33, 10, 22
+local INDEX_H = 31
 local STRIP = 30
 local POP_SCALE = 0.82
 local MAX_SCALE = 1.35
@@ -151,13 +152,14 @@ local function newPage(area, bar, opts)
         return c
     end
 
-    function P:Put(code, pile, i, x, y, level, back)
+    function P:Put(code, pile, i, x, y, level, back, tight)
         local c = self:Card(code)
         c.pile, c.i, c.x, c.y = pile, i, x, y
         c:ClearAllPoints()
         c:SetPoint("TOPLEFT", self.table, "TOPLEFT", x, -y)
         c:SetFrameLevel(self.table:GetFrameLevel() + level)
         c:Set(back and "back" or code)
+        c:Beside(tight == true)
         c:Show()
         self.seen[code] = true
     end
@@ -177,7 +179,7 @@ local function newPage(area, bar, opts)
             local squeeze = math.min(1, (self.tall - CARD_H) / math.max(1, tall))
             local cy = y
             for i, code in ipairs(list) do
-                self:Put(code, pile, i, x, cy, 3 + i, i <= down)
+                self:Put(code, pile, i, x, cy, 3 + i, i <= down, OPEN_STEP * squeeze < INDEX_H)
                 self.at[pile] = { x = x, y = cy }
                 cy = cy + (i <= down and SHUT_STEP or OPEN_STEP) * squeeze
             end

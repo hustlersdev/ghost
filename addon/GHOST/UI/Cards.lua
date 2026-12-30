@@ -7,7 +7,7 @@ local HALF_TURN = 0.12
 local RANKS = { A = "Ace", K = "King", Q = "Queen", J = "Jack", T = "Ten", ["9"] = "Nine", ["8"] = "Eight",
     ["7"] = "Seven", ["6"] = "Six", ["5"] = "Five", ["4"] = "Four", ["3"] = "Three", ["2"] = "Two" }
 local SUITS = { s = "Spades", h = "Hearts", d = "Diamonds", c = "Clubs" }
-local COURT = { J = true, Q = true, K = true }
+local COURT = { J = "Jack", Q = "Queen", K = "King" }
 
 local function sheet(frame, inset, layer, level)
     local t = frame:CreateTexture(nil, layer or "BACKGROUND", nil, level)
@@ -23,7 +23,7 @@ function UI.CardSlot(frame)
     UI.CardTint(sheet(frame, 1, "BACKGROUND", 2), "feltRim")
 end
 
-local function build(c, w, h)
+local function build(c, w)
     local small = w < SMALL
     c.edge, c.face = sheet(c, 0, "BACKGROUND", 1), sheet(c, 1, "BACKGROUND", 2)
     c.inner = sheet(c, small and 2 or 3, "BACKGROUND", 3)
@@ -36,10 +36,6 @@ local function build(c, w, h)
         c.suit:SetSize(math.floor(w * 0.6), math.floor(w * 0.6))
         c.suit:SetPoint("BOTTOMRIGHT", -2, 2)
     else
-        local index = math.floor(w * 0.24)
-        c.rank:SetPoint("LEFT", c, "TOPLEFT", 5, -math.floor(h / 6))
-        c.suit:SetSize(index, index)
-        c.suit:SetPoint("LEFT", c.rank, "RIGHT", 3, 0)
         c.big = c:CreateTexture(nil, "ARTWORK", nil, 1)
         c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 3)
         c.emblem:SetSize(math.floor(w * 0.62), math.floor(w * 0.62))
@@ -52,6 +48,22 @@ local function build(c, w, h)
     c.mark = sheet(c, 0, "OVERLAY", 2)
     UI.CardTint(c.mark, "picked")
     c.mark:Hide()
+end
+
+local function index(c, w, h, beside)
+    if c.beside == beside then return end
+    c.beside = beside
+    local size = math.floor(w * (beside and 0.24 or 0.2) + 0.5)
+    c.suit:SetSize(size, size)
+    c.rank:ClearAllPoints()
+    c.suit:ClearAllPoints()
+    if beside then
+        c.rank:SetPoint("LEFT", c, "TOPLEFT", 5, -math.floor(h / 7))
+        c.suit:SetPoint("LEFT", c.rank, "RIGHT", 3, 0)
+    else
+        c.rank:SetPoint("CENTER", c, "TOPLEFT", math.floor(w * 0.21), -math.floor(h / 7))
+        c.suit:SetPoint("CENTER", c, "TOPLEFT", math.floor(w * 0.21), -math.floor(h * 0.31))
+    end
 end
 
 local function faceShown(c, on)
@@ -71,17 +83,17 @@ local function backShown(c, on)
 end
 
 local function figure(c, w, r, s)
-    local size = math.floor(w * (COURT[r] and 0.9 or 0.6))
-    c.big:SetTexture(ART .. (COURT[r] and "Bust" .. r or UI.SUIT_ART[s]))
+    local size = math.floor(w * (COURT[r] and 0.68 or 0.6))
+    c.big:SetTexture(ART .. (COURT[r] or UI.SUIT_ART[s]))
     c.big:SetSize(size, size)
     c.big:ClearAllPoints()
-    c.big:SetPoint("BOTTOM", 0, COURT[r] and 2 or math.floor(w / 6))
+    c.big:SetPoint("BOTTOM", 0, math.floor(w * (COURT[r] and 0.12 or 0.16)))
 end
 
 function UI.NewCard(parent, w, h)
     local c = CreateFrame("Frame", nil, parent)
     c:SetSize(w, h)
-    build(c, w, h)
+    build(c, w)
     if w >= 22 then
         c:EnableMouse(true)
         c:SetScript("OnEnter", function(self)
@@ -99,6 +111,8 @@ function UI.NewCard(parent, w, h)
         self:SetScript("OnUpdate", nil)
         self:SetWidth(w)
     end
+    if w >= SMALL then index(c, w, h, false) end
+    function c:Beside(on) index(self, w, h, on) end
     function c:ghostPlace() self.rank:SetShadowOffset(0, 0) end
     function c:Set(code)
         if self.flipping and code == self.flipCode then return end
@@ -123,7 +137,7 @@ function UI.NewCard(parent, w, h)
         UI.CardTint(self.suit, red and "red" or "black")
         if self.big then
             figure(self, w, r, s)
-            UI.CardTint(self.big, COURT[r] and "plain" or (red and "red" or "black"))
+            UI.CardTint(self.big, red and "red" or "black")
         end
     end
     function c:Lit(on)

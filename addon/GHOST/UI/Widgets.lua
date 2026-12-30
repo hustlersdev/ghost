@@ -2868,7 +2868,7 @@ UI.CARD_PAINT = { face = { 0.98, 0.97, 0.94, 1 }, edge = { 0.12, 0.11, 0.10, 1 }
     timer = { 0.85, 0.66, 0.18, 1 }, timerLow = { 0.60, 0.18, 0.12, 0.9 }, logRed = { 0.92, 0.31, 0.31, 1 },
     logBlack = { 0.88, 0.88, 0.88, 1 }, banner = { 0.04, 0.03, 0.02, 0.82 },
     timerDim = { 0.55, 0.42, 0.10, 0.85 }, dim = { 0.04, 0.04, 0.06, 0.45 },
-    plain = { 1, 1, 1, 1 }, picked = { 1, 0.82, 0, 0.30 }, faceEdge = { 0.24, 0.22, 0.20, 1 } }
+    picked = { 1, 0.82, 0, 0.30 }, faceEdge = { 0.24, 0.22, 0.20, 1 } }
 UI.SUIT_ART = { s = "Spade", h = "Heart", d = "Diamond", c = "Club" }
 
 function UI.CardTint(tex, key)
