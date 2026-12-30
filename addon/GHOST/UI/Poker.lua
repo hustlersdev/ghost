@@ -105,256 +105,6 @@ local function taking(view)
     return nil
 end
 
-local PIPS = {
-    ["2"] = { { 0.5, 0 }, { 0.5, 1 } },
-    ["3"] = { { 0.5, 0 }, { 0.5, 0.5 }, { 0.5, 1 } },
-    ["4"] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } },
-    ["5"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.5 }, { 0, 1 }, { 1, 1 } },
-    ["6"] = { { 0, 0 }, { 1, 0 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 1, 1 } },
-    ["7"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.25 }, { 0, 0.5 }, { 1, 0.5 }, { 0, 1 }, { 1, 1 } },
-    ["8"] = { { 0, 0 }, { 1, 0 }, { 0.5, 0.25 }, { 0, 0.5 }, { 1, 0.5 }, { 0.5, 0.75 }, { 0, 1 }, { 1, 1 } },
-    ["9"] = { { 0, 0 }, { 1, 0 }, { 0, 1 / 3 }, { 1, 1 / 3 }, { 0.5, 0.5 }, { 0, 2 / 3 }, { 1, 2 / 3 }, { 0, 1 },
-        { 1, 1 } },
-    T = { { 0, 0 }, { 1, 0 }, { 0.5, 1 / 6 }, { 0, 1 / 3 }, { 1, 1 / 3 }, { 0, 2 / 3 }, { 1, 2 / 3 }, { 0.5, 5 / 6 },
-        { 0, 1 }, { 1, 1 } },
-}
-
-local CARD_RANKS = { A = "Ace", K = "King", Q = "Queen", J = "Jack", T = "Ten", ["9"] = "Nine", ["8"] = "Eight",
-    ["7"] = "Seven", ["6"] = "Six", ["5"] = "Five", ["4"] = "Four", ["3"] = "Three", ["2"] = "Two" }
-local CARD_SUITS = { s = "Spades", h = "Hearts", d = "Diamonds", c = "Clubs" }
-
-local function suitArt(tex, suit, sharp)
-    tex:SetTexture(ART .. (UI.SUIT_ART[suit] or "Spade") .. (sharp and "S" or ""))
-    UI.CardTint(tex, (suit == "h" or suit == "d") and "red" or "black")
-end
-
-local function upright(tex, flip)
-    if flip then tex:SetTexCoord(1, 0, 1, 0) else tex:SetTexCoord(0, 1, 0, 1) end
-end
-
-local function newCard(parent, w, h)
-    local c = CreateFrame("Frame", nil, parent)
-    c:SetSize(w, h)
-    c.edge = c:CreateTexture(nil, "BACKGROUND", nil, 1)
-    c.edge:SetAllPoints()
-    c.face = c:CreateTexture(nil, "BACKGROUND", nil, 2)
-    c.face:SetPoint("TOPLEFT", 1, -1)
-    c.face:SetPoint("BOTTOMRIGHT", -1, 1)
-    c.inner = c:CreateTexture(nil, "BORDER")
-    local inset = w < 30 and 2 or 4
-    c.inner:SetPoint("TOPLEFT", inset, -inset)
-    c.inner:SetPoint("BOTTOMRIGHT", -inset, inset)
-    c.inner:SetTexture(ART .. "Back")
-    if w < 30 then c.inner:SetTexCoord(0.2, 0.8, 0.2, 0.8) end
-    c.dim = c:CreateTexture(nil, "OVERLAY", nil, 3)
-    c.dim:SetAllPoints()
-    UI.CardPaint(c.dim, "dim")
-    c.dim:Hide()
-    if w >= 30 then
-        local e = math.floor(math.min(w, h) * 0.62)
-        c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
-        c.disc:SetAllPoints(c.inner)
-        c.disc:Hide()
-        c.emblem = c:CreateTexture(nil, "ARTWORK", nil, 3)
-        c.emblem:SetSize(e, e)
-        c.emblem:SetPoint("CENTER")
-        c.emblem:Hide()
-    end
-    local small = w < 30
-    local pad = math.max(2, math.floor(w * 0.06))
-    local si = small and math.floor(w * 0.6) or math.floor(h * 0.15)
-    local font = small and "GameFontHighlight" or (w >= 56 and "GameFontNormalHuge" or "GameFontNormalLarge")
-    local tenFont = small and font or (w >= 56 and "GameFontNormalLarge" or "GameFontNormal")
-    c.ranks, c.suits = {}, {}
-    for k = 1, small and 1 or 2 do
-        local r = UI:Text(c, font)
-        r:SetWordWrap(false)
-        r:SetDrawLayer("OVERLAY", 1)
-        local sIcon = c:CreateTexture(nil, "ARTWORK", nil, 2)
-        sIcon:SetSize(si, si)
-        if k == 1 then
-            r:SetPoint("TOPLEFT", pad, -pad + 1)
-            if small then
-                sIcon:SetPoint("BOTTOMRIGHT", -pad, pad)
-            else
-                sIcon:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 0, -1)
-            end
-        elseif r.SetRotation and pcall(r.SetRotation, r, math.pi) then
-            c.upsideDown = true
-            r:SetPoint("TOPLEFT", c, "BOTTOMRIGHT", -pad, pad - 1)
-        else
-            r:SetPoint("BOTTOMRIGHT", -pad, pad)
-            sIcon:SetPoint("BOTTOMRIGHT", r, "TOPRIGHT", 0, 1)
-        end
-        c.ranks[k], c.suits[k] = r, sIcon
-    end
-    c.court = c:CreateTexture(nil, "ARTWORK", nil, 1)
-    local ch = math.floor(h * 0.74)
-    c.court:SetSize(math.floor(ch / 2), ch)
-    c.court:SetPoint("CENTER")
-    c.pips = {}
-    local pip = small and 0 or math.floor(w * 0.18)
-    local tenPip = small and 0 or math.floor(w * 0.15)
-    local x0, x1 = w * 0.38, w * 0.62
-    local y0, y1 = h * 0.26, h * 0.74
-    function c:Pips(r, suit)
-        local list = PIPS[r] or (r == "A" and { { 0.5, 0.5 } }) or {}
-        if small then list = {} end
-        for k = 1, math.max(#list, #self.pips) do
-            local t = self.pips[k]
-            if list[k] and not t then
-                t = self:CreateTexture(nil, "ARTWORK", nil, 1)
-                self.pips[k] = t
-            end
-            if t then
-                t:SetShown(list[k] ~= nil)
-                if list[k] then
-                    local size = r == "A" and math.floor(w * 0.64) or (r == "T" and tenPip or pip)
-                    t:SetSize(size, size)
-                    t:ClearAllPoints()
-                    t:SetPoint("CENTER", self, "TOPLEFT", x0 + (x1 - x0) * list[k][1], -(y0 + (y1 - y0) * list[k][2]))
-                    suitArt(t, suit, r ~= "A")
-                    upright(t, list[k][2] > 0.5)
-                end
-            end
-        end
-    end
-    if not small or w >= 22 then
-        c:EnableMouse(true)
-        c:SetScript("OnEnter", function(self)
-            local code = self.code
-            if not code or code == "back" then return end
-            ns.TipOwner(self)
-            GameTooltip:SetText((CARD_RANKS[code:sub(1, 1)] or code:sub(1, 1)) .. " of " ..
-                (CARD_SUITS[code:sub(2, 2)] or ""), 1, 1, 1)
-            GameTooltip:Show()
-        end)
-        c:SetScript("OnLeave", GameTooltip_Hide)
-    end
-    c.mark = c:CreateTexture(nil, "OVERLAY")
-    c.mark:SetAllPoints()
-    UI.Shade(c.mark, "selected")
-    c.mark:Hide()
-    local function faceShown(self, on)
-        for k = 1, #self.ranks do
-            self.ranks[k]:SetShown(on)
-            self.suits[k]:SetShown(on)
-        end
-        if not on then
-            self.court:Hide()
-            self:Pips(nil)
-        end
-    end
-    function c:Set(code)
-        if self.flipping and code == self.flipCode then return end
-        if not self.flipping and code and code ~= "back" and code == self.code and self:IsShown()
-            and self.ranks[1]:IsShown() then return end
-        if self.flipping then
-            self.flipping = nil
-            self:SetScript("OnUpdate", nil)
-            self:SetWidth(w)
-        end
-        self:SetShown(code ~= nil)
-        self.code = code
-        if not code then return end
-        if code == "back" then
-            UI.CardPaint(self.edge, "backEdge")
-            UI.CardPaint(self.face, "back")
-            self.inner:Show()
-            self:Lit(nil)
-            faceShown(self, false)
-            if self.emblem then
-                if not self.hasEmblem then
-                    self.hasEmblem = UI.GuildEmblem(self.emblem)
-                    if self.hasEmblem then
-                        if not UI.GuildBackFill(self.disc, self.emblem) then UI.CardPaint(self.disc, "back") end
-                    end
-                end
-                self.emblem:SetShown(self.hasEmblem)
-                self.disc:SetShown(self.hasEmblem)
-            end
-            return
-        end
-        UI.CardPaint(self.edge, "edge")
-        UI.CardPaint(self.face, "face")
-        self.inner:Hide()
-        if self.emblem then
-            self.emblem:Hide()
-            self.disc:Hide()
-        end
-        faceShown(self, true)
-        local r, s2 = code:sub(1, 1), code:sub(2, 2)
-        for k = 1, #self.ranks do
-            local fs = self.ranks[k]
-            fs:SetFontObject(UI.Font(r == "T" and tenFont or font))
-            fs:SetText(r == "T" and "10" or r)
-            UI.SuitText(fs, s2)
-            suitArt(self.suits[k], s2, not small)
-            upright(self.suits[k], k == 2)
-        end
-        if self.upsideDown then
-            local fs, icon = self.ranks[2], self.suits[2]
-            icon:ClearAllPoints()
-            icon:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -pad, pad + fs:GetStringHeight())
-        end
-        local court = not small and (r == "J" or r == "Q" or r == "K")
-        self.court:SetShown(court)
-        if court then self.court:SetTexture(ART .. "Court" .. r) end
-        self:Pips(not court and r or nil, s2)
-    end
-    function c:Lit(on)
-        self.dim:SetShown(on == false)
-    end
-    function c:Flip(code, delay)
-        if ns.char and ns.char.pkCalm then return self:Set(code) end
-        if self.flipping and code == self.flipCode then return end
-        self:Set("back")
-        self.flipping, self.flipCode, self.flipT, self.turned = true, code, -(delay or 0), nil
-        local half = 0.12
-        self:SetScript("OnUpdate", function(f, dt)
-            f.flipT = f.flipT + dt
-            local t = f.flipT
-            if t < 0 then return end
-            if t < half then
-                f:SetWidth(math.max(1, w * (1 - t / half)))
-            elseif t < 2 * half then
-                if not f.turned then
-                    f.turned = true
-                    f.flipping = nil
-                    f:Set(f.flipCode)
-                    f.flipping = true
-                    faceShown(f, false)
-                end
-                f:SetWidth(math.max(1, w * (t - half) / half))
-            else
-                f.flipping = nil
-                f:SetScript("OnUpdate", nil)
-                f:SetWidth(w)
-                f:Set(f.flipCode)
-            end
-        end)
-    end
-    function c:Slot()
-        if self.flipping then
-            self.flipping = nil
-            self:SetScript("OnUpdate", nil)
-            self:SetWidth(w)
-        end
-        self:Show()
-        self.code = nil
-        UI.CardPaint(self.edge, "slot")
-        UI.CardPaint(self.face, "feltRim")
-        self.inner:Hide()
-        self:Lit(nil)
-        if self.emblem then
-            self.emblem:Hide()
-            self.disc:Hide()
-        end
-        faceShown(self, false)
-    end
-    return c
-end
-
 local function newSeat(parent, P, index)
     local s = CreateFrame("Button", nil, parent)
     s:SetSize(SEAT_W, SEAT_H)
@@ -436,7 +186,7 @@ local function newSeat(parent, P, index)
     tip(s.puck, "Dealer button", "This seat deals the hand|nBlinds sit to its left")
     s.cards = {}
     for i = 1, 5 do
-        local c = newCard(s, MINI_W, MINI_H)
+        local c = UI.NewCard(s, MINI_W, MINI_H)
         c:SetFrameLevel(s:GetFrameLevel() + 1)
         s.cards[i] = c
     end
@@ -869,7 +619,7 @@ local function buildRankings(P)
         local n = 0
         for code in def[3]:gmatch("%S+") do
             n = n + 1
-            local c = newCard(row, MINI_W, MINI_H)
+            local c = UI.NewCard(row, MINI_W, MINI_H)
             c:SetPoint("RIGHT", row, "RIGHT", -10 - (5 - n) * (MINI_W + 3), 0)
             c:Set(code)
             c:SetAlpha(n <= def[4] and 1 or 0.4)
@@ -959,7 +709,7 @@ local function buildActions(P, holder)
     P.cardRow = cardRow
     P.mine = {}
     for i = 1, 5 do
-        local c = newCard(cardRow, BIG_W, BIG_H)
+        local c = UI.NewCard(cardRow, BIG_W, BIG_H)
         c:SetPoint("CENTER", cardRow, "LEFT", (i - 1) * (BIG_W + 6) + BIG_W / 2, 0)
         c:EnableMouse(true)
         c:SetScript("OnMouseUp", function()
@@ -1334,7 +1084,7 @@ local function newFlyers(felt)
             if not g.busy then f = g end
         end
         if not f then
-            f = newCard(self.felt, MINI_W, MINI_H)
+            f = UI.NewCard(self.felt, MINI_W, MINI_H)
             f:EnableMouse(false)
             f:SetFrameLevel(self.felt:GetFrameLevel() + 22)
             f:Set("back")
@@ -1516,7 +1266,7 @@ local function newPage(area, bar, opts)
     center:SetSize(5 * MID_W + 4 * 6, MID_H + 44)
     center:SetPoint("CENTER")
     for i = 1, 5 do
-        local c = newCard(center, MID_W, MID_H)
+        local c = UI.NewCard(center, MID_W, MID_H)
         c:SetPoint("CENTER", center, "TOPLEFT", (i - 1) * (MID_W + 6) + MID_W / 2, -MID_H / 2)
         P.board[i] = c
     end
@@ -1585,7 +1335,7 @@ local function newPage(area, bar, opts)
     dealer.disc:SetTexture(ART .. "Seat")
     dealer.deck = {}
     for k = 1, 3 do
-        local c = newCard(dealer, 16, 22)
+        local c = UI.NewCard(dealer, 16, 22)
         c:SetPoint("CENTER", dealer.disc, "CENTER", (k - 2) * 2, (k - 2) * 2)
         c:SetFrameLevel(dealer:GetFrameLevel() + k)
         c:Set("back")

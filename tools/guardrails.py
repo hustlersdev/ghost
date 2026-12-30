@@ -353,10 +353,15 @@ def check_api_list(repo):
     return out
 
 
+WORD_DATA = {ADDON + "Data/WordList.lua"}
+
+
 def check_wording(repo):
-    """Player-facing text never says "you"."""
+    """Player-facing text never says "you"; the word game's dictionary is data, not wording."""
     out = []
     for p in addon_lua(repo):
+        if p in WORD_DATA:
+            continue
         for ln, _, strings, whole in lua_lines(repo.text(p) or ""):
             for s in strings:
                 if YOU.search(s) and not allowed(whole, "wording"):

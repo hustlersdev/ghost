@@ -285,6 +285,28 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 - Leaderboards for each board, shared with the guild.
 - Pop-out window (`/mines`).
 
+### Solitaire and FreeCell
+
+- Solitaire deals one or three cards at a time. FreeCell deals the classic numbered hands.
+- Cards move by dragging. A double-click plays a card by itself and always counts as a move, even when the card has
+  nowhere to go. A right-click sends every card that can go to the foundations.
+- Undo, Restart (same cards, the clock keeps running), and a sorted game finishes by itself.
+- An unfinished game is kept for next time, and the clock stops while the game is closed.
+- Leaderboards of best times and wins, shared with the guild.
+- Pop-out windows (`/solitaire`, `/freecell`).
+
+### Daily Word
+
+- One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
+- Orange letters are in the right spot, blue ones are in the word at another spot.
+- Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
+  Enter submits a full word.
+- The Warcraft words tab keeps going after the daily word: names, places and terms from the game, one after another, never
+  ranked. An unfinished word is kept.
+- One daily word per account, shared by all of its characters.
+- Leaderboards for today's tries and for streaks. The word itself is never sent.
+- Pop-out window (`/dailyword`).
+
 ## Screen widgets
 
 Small windows that stay on screen outside the GHOST window:

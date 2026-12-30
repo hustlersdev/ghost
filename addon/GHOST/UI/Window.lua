@@ -697,6 +697,17 @@ function UI.Font(template)
     return name
 end
 
+function UI.CardFont(size)
+    local name = "GHOSTFontCard" .. size
+    if not _G[name] then
+        local obj = CreateFont(name)
+        obj:SetFont(HIGHWAY, size, "")
+        obj:SetShadowOffset(0, 0)
+        ghostFontOf[obj] = name
+    end
+    return name
+end
+
 function UI.BodyFontPath()
     return fontPlan().body or HIGHWAY
 end
@@ -1008,13 +1019,13 @@ function UI.GuildEmblem(tex)
     return true
 end
 
-function UI.GuildBackFill(fill, emblem)
+function UI.GuildBackFill(fill, emblem, shaped)
     local spare = emblem and emblem.spares and emblem.spares[1]
     if not (spare and spare.GetVertexColor) then return false end
     local r, g, b = spare:GetVertexColor()
     if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return false end
     if r > 0.99 and g > 0.99 and b > 0.99 then return false end
-    fill:SetColorTexture(r, g, b, 1)
+    if shaped then fill:SetVertexColor(r, g, b, 1) else fill:SetColorTexture(r, g, b, 1) end
     return true
 end
 
