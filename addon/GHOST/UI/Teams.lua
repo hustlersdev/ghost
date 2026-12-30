@@ -1348,11 +1348,11 @@ local function fillDetail(state)
     if team then
         page.none:Say(nil)
     elseif next(Ledger:State().teams) then
-        page.none:Say("No team picked", "The list on the left holds every team")
+        page.none:Say("No team picked", "Pick a team from the list on the left")
     elseif Ledger:IsOfficerKey(me()) then
-        page.none:Say("No teams yet", "New team starts one with its members, raid nights and loot")
+        page.none:Say("No teams yet", "Click New team to make the first one")
     else
-        page.none:Say("No teams yet", "Officers set teams up")
+        page.none:Say("No teams yet", "An officer has to make the first one")
     end
     if not team then return end
     local mine = team.members[me()]

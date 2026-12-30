@@ -961,7 +961,7 @@ local function fillLibrary(byId)
     for _, r in ipairs(rows) do r:Hide() end
     scroll:Fit(#shown * ROW_HEIGHT)
     renderLibrary()
-    scroll.none:Say(#shown == 0 and "No matches" or nil, "Another word or profession may find it")
+    scroll.none:Say(#shown == 0 and "No recipes match the search" or nil, "Try another word or profession")
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end
 
@@ -1010,9 +1010,9 @@ local function fillShared(index)
     if #shown > 0 then
         scroll.none:Say(nil)
     elseif #index == 0 then
-        scroll.none:Say("No recipes shared yet", "A crafter's recipes arrive once they open the profession")
+        scroll.none:Say("No recipes yet", "Open a profession window to share its recipes with the guild")
     else
-        scroll.none:Say("No matches", "Another word or profession may find it")
+        scroll.none:Say("No recipes match the search", "Try another word or profession")
     end
     headerCount:SetText(#shown .. (#shown == 1 and " recipe" or " recipes"))
 end

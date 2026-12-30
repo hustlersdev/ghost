@@ -109,19 +109,19 @@ describe("Bank", function()
         local c = helpers.client({ name = "Gm", rankIndex = 0, skipUI = false, allowMissing = true }, world)
         world:Advance(30)
         c.ns.UI:ShowPage("bank")
-        assert.is_truthy(texts(c):find("Guild bank not shared yet", 1, true))
+        assert.is_truthy(texts(c):find("No bank items to show yet", 1, true))
         c.ns.Bank.Contents = function()
             return { at = c.ns.Ledger:Now(), src = "vault", items = { [1234] = 2 }, log = {} }
         end
         c.ns:Fire("BANK_UPDATED")
-        assert.falsy(texts(c):find("Guild bank not shared yet", 1, true))
+        assert.falsy(texts(c):find("No bank items to show yet", 1, true))
         local search
         for _, def in ipairs(c.ns.UI:GetPages()) do if def.key == "bank" then search = def.page.search end end
         search:SetText("zzz")
         search.scripts.OnTextChanged(search, true)
-        assert.is_truthy(texts(c):find("No matches", 1, true))
+        assert.is_truthy(texts(c):find("No items match the search", 1, true))
         assert.is_true(click(c, "Clear search"))
-        assert.falsy(texts(c):find("No matches", 1, true))
+        assert.falsy(texts(c):find("No items match the search", 1, true))
         assert.are.same({}, c.errors)
     end)
 

@@ -891,9 +891,9 @@ refresh = function()
     if #list > 0 then
         emptyText:Say(nil)
     elseif #all == 0 then
-        emptyText:Say("No loot recorded", "Drops from guild raids show here once they are handed out")
+        emptyText:Say("No loot yet", "Items won on guild raids show up here")
     else
-        emptyText:Say("No matches", nil, "Show all loot", function()
+        emptyText:Say("No loot matches the search", nil, "Show all loot", function()
             filter = "all"
             page.searchBox:SetText("")
             query = ""

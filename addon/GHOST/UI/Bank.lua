@@ -546,11 +546,11 @@ local function clearSearch()
 end
 
 local EMPTY = {
-    search = { "No matches", nil, "Clear search", clearSearch },
-    empty = { "The guild bank is empty", "Items show here after the next deposit" },
-    unshared = { "Guild bank not shared yet", "Opening the guild bank in game shares its contents with the guild" },
-    log = { "No deposits or withdrawals yet", "Changes show here after the guild bank is opened in game" },
-    more = { "Several items at once", "One request holds up to six items from this list", "New request",
+    search = { "No items match the search", nil, "Clear search", clearSearch },
+    empty = { "The guild bank is empty", "Deposited items show up here" },
+    unshared = { "No bank items to show yet", "Open the guild bank in game to load them for the whole guild" },
+    log = { "No deposits or withdrawals yet", "Open the guild bank in game to load them" },
+    more = { "Need something from the bank?", "Ask the officers for up to 6 items at a time", "New request",
         function() requestDialog(nil) end },
 }
 

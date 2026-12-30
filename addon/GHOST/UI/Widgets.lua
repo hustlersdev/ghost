@@ -1707,6 +1707,12 @@ function UI.ArtFade(tex)
     UI.Gradient(tex, "HORIZONTAL", 0, 0, 0, 0.9, 0, 0, 0, 0.2)
 end
 
+function UI.ArtMelt(tex, most)
+    if CreateColor and tex.SetGradient then
+        tex:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, most))
+    end
+end
+
 function UI.CoverArt(tex, art, region, focus)
     tex.artRegion, tex.artFocus = region, focus or 0.5
     if not tex.artHooked then
