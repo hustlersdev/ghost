@@ -42,14 +42,20 @@ local function build()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", function(self)
+    local function drop(self)
+        if not self.moving then return end
+        self.moving = nil
         self:StopMovingOrSizing()
         local point, _, rel, x, y = self:GetPoint()
-        ns.char = ns.char or {}
-        ns.char.flightPlace = { point, rel, x, y }
+        if ns.db and point then ns.db.flightPlace = { point, rel, x, y } end
+    end
+    f:SetScript("OnDragStart", function(self)
+        self.moving = true
+        self:StartMoving()
     end)
-    local place = ns.char and ns.char.flightPlace
+    f:SetScript("OnDragStop", drop)
+    f:SetScript("OnHide", drop)
+    local place = ns.db and ns.db.flightPlace
     if place then
         f:SetPoint(place[1], UIParent, place[2], place[3], place[4])
     else
@@ -66,14 +72,14 @@ local function build()
     f.buttons = {}
 
     f.ask = UI:Text(f.body, "GameFontHighlight", "Play a game during the flight?")
-    f.ask:SetPoint("TOP", 0, -4)
+    f.ask:SetPoint("TOPLEFT", 0, -6)
+    f.ask:SetPoint("TOPRIGHT", 0, -6)
+    f.ask:SetJustifyH("CENTER")
     f.never = UI.Adopt(CreateFrame("CheckButton", nil, f.body, "UICheckButtonTemplate"))
     f.never:SetSize(22, 22)
     f.never:SetScript("OnClick", function(self) UI.SetFlightOffer(not self:GetChecked()) end)
     f.neverText = UI:Text(f.body, "GameFontHighlightSmall", "Don't show this again")
     f.neverText:SetPoint("LEFT", f.never, "RIGHT", 2, 0)
-    f.where = UI:Text(f.body, "GameFontDisableSmall", "Settings > Games turns it back on")
-    f.where:SetPoint("TOP", 0, -50)
 
     UI:DialogButton(f, "Open Games", function()
         f:Hide()
@@ -88,10 +94,10 @@ end
 local function fit(f)
     local tick = 24 + math.ceil(f.neverText:GetStringWidth() or 0)
     f.never:ClearAllPoints()
-    f.never:SetPoint("TOPLEFT", f.body, "TOP", -math.floor(tick / 2), -24)
-    local widest = math.max(f.ask:GetStringWidth() or 0, f.where:GetStringWidth() or 0, tick)
+    f.never:SetPoint("TOPLEFT", f.body, "TOP", -math.floor(tick / 2), -28)
+    local widest = math.max(f.ask:GetStringWidth() or 0, tick)
     f:SetWidth(math.max(WIDTH, math.ceil(widest) + 2 * (UI.DIALOG_PAD + 2)))
-    UI:FitDialogHeight(f, 50 + (f.where:GetStringHeight() or 12))
+    UI:FitDialogHeight(f, 54)
 end
 
 function UI:OfferFlightGames()
