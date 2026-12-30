@@ -24,7 +24,7 @@ The window's pages, grouped by the words behind the addon's name. Each has its o
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker, Minesweeper, Solitaire, FreeCell and Daily Word. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker, Minesweeper, Solitaire, FreeCell, Daily Word and Sudoku. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
 
 Some highlights:
 
@@ -38,7 +38,7 @@ Some highlights:
 - **Crafting that finds the crafter.** Every member's recipes are shared, the recipe library says where to learn
   each one, and a craft request reaches the right crafters as a quiet whisper.
 - **Guild games with fair dealing.** Poker tables (Hold'em, Omaha, five-card draw) with a shuffle every seat can
-  check, Deathroll with debts settled by trade, Minesweeper, Solitaire, FreeCell and a Daily Word, all with guild
+  check, Deathroll with debts settled by trade, Minesweeper, Solitaire, FreeCell, a Daily Word and Sudoku, all with guild
   leaderboards.
 - **On-screen widgets** for the next raid, who is online, recent loot, loot to roll, attendance and the guild bank.
 
@@ -89,6 +89,7 @@ Everything chosen in setup can be changed later under Settings.
 | `/solitaire` | Opens the Solitaire pop-out |
 | `/freecell` | Opens the FreeCell pop-out |
 | `/dailyword` | Opens the Daily Word pop-out |
+| `/sudoku` | Opens the Sudoku pop-out |
 
 Key bindings for **Open GHOST**, the Scratchpad, pinned notes and Deathroll are under the game's Key Bindings, in
 the GHOST section. GHOST also shows up in the game's Options > AddOns.
