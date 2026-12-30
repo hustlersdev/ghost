@@ -57,7 +57,7 @@ local wow_read_globals = {
     "UnitRace", "UnitSex", "UnitIsVisible", "UnitIsConnected", "IsUnitModelReadyForUI", "UnitIsPlayer", "GetSpellDescription", "ITEM_CLASSES_ALLOWED",
     "debugprofilestop", "SetPortraitTexture",
     "C_InstanceEncounter", "C_CVar", "C_UI", "C_LootHistory",
-    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING",
+    "GiveMasterLoot", "GetMasterLootCandidate", "InitiateTrade", "ClickTradeButton", "GetTradePlayerItemLink", "CursorHasItem", "ClearCursor", "C_TooltipInfo", "BIND_TRADE_TIME_REMAINING", "UnitClassification", "DoMasterLootRoll",
 }
 
 files["addon/GHOST/"] = {

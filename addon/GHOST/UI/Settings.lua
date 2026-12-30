@@ -162,6 +162,8 @@ UI:AddSetting("general", "Price check", { kind = "text", label = "Prices",
         return ns.PriceCheck:Status()
     end })
 charCheck("general", "Scratchpad", "Pushed note alert", "pushAlert", "Chat line when a note reaches a team")
+charCheck("general", "Loot", "Post boss loot", "handPost",
+    "Master loot: opening a boss's loot for the first time lists it all in raid chat", true)
 charCheck("general", "Loot", "Hand out on award", "handGive",
     "Master loot: an awarded item goes from the corpse to the winner", true)
 charCheck("general", "Loot", "Fill trades", "handFill",

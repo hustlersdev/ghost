@@ -13,6 +13,7 @@ Loot.MANUAL_WINDOW = 300
 Loot.MANUAL_ROLLS = 120
 Loot.MANUAL_MAX = 40
 Loot.PENDING_KEEP = 6 * 3600
+Loot.POST_TAG = "GHOST loot"
 
 local lastBoss, lastBossAt
 local manual
@@ -582,7 +583,7 @@ end
 
 function Loot:Announced(text, sender, event)
     if type(text) ~= "string" or isSecret(text) or type(sender) ~= "string" or isSecret(sender) then return false end
-    if rollOpen() then return false end
+    if rollOpen() or text:sub(1, #Loot.POST_TAG) == Loot.POST_TAG then return false end
     local id = Loot._itemOf(text)
     local key = id and ns:NameKey(sender)
     if not key or not announcer(key, event) then return false end
