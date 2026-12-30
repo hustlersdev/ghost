@@ -254,6 +254,9 @@ turn it on for the guild in Settings > Guild > In dev. While off, GHOST shares n
 Guild games with guild-wide leaderboards and compact pop-out windows. Officers can turn the Games page, or any one
 game, off for the guild in Settings > Games.
 
+A small window offers to open Games when a flight path starts, and goes away on landing. Its Don't show this again
+box turns it off, and Settings > Games > Offer games on flights turns it back on.
+
 ### Deathroll
 
 - Deathpot lobbies for a group, or 1v1 duels, with a stake in gold.
@@ -312,7 +315,7 @@ Small windows that stay on screen outside the GHOST window:
 | Appearance | Theme, scale, fonts, button styles, EllesmereUI sync |
 | Widgets | Show, lock, background and in-combat behaviour of screen widgets |
 | Key bindings | Open GHOST, Scratchpad, pinned notes, Deathroll |
-| Games | Personal animations, and officer switches for each game and for AI |
+| Games | The offer on flight paths, personal animations, and officer switches for each game and for AI |
 | Guild | Officer ranks, guild time zone, loot recording, trials, combat logging, In dev page switches, Guild setup (officers only) |
 | Permissions | Which ranks and team roles may do which actions (officers only) |
 | About | Version, sync facts, source link and credits |

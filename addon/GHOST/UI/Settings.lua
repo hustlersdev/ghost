@@ -768,6 +768,10 @@ local function gameSwitch(panel, label, tip, field)
             if not ns.Ledger:Add("games.set", { [field] = v and 1 or 0 }) then ns:Print("Officers only") end
         end, enabled = isOfficer })
 end
+UI:AddSetting("games", "Flight paths", { kind = "check", label = "Offer games on flights",
+    tip = "A small window asks to open Games when a flight starts|nApplies to every character on this account",
+    get = function() return UI.FlightOffer() end,
+    set = function(v) UI.SetFlightOffer(v) end })
 gameSwitch("Guild games", "Games page", "Off hides the Games tab for the whole guild", "page")
 gameSwitch("Guild games", "Deathroll", "Off removes Deathroll from the Games list", "deathroll")
 gameSwitch("Guild games", "Poker", "Off removes Poker from the Games list", "poker")

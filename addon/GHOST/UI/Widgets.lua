@@ -392,7 +392,7 @@ end
 UI.DIALOG_PAD, UI.DIALOG_HEAD, UI.DIALOG_FOOT, UI.SECTION_GAP = 12, 34, 52, 12
 
 local dialog
-local function dialogChrome(d)
+function UI.DialogChrome(d)
     local inset = type(d.Inset) == "table" and d.Inset.CreateTexture and d.Inset or d
     local fill = inset:CreateTexture(nil, "BACKGROUND", nil, 6)
     if inset == d then
@@ -422,6 +422,20 @@ local function dialogChrome(d)
     lip:SetColorTexture(1, 1, 1, 0.06)
 end
 
+function UI.DialogLook(d)
+    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
+    d.fill:SetColorTexture(c[1], c[2], c[3], 1)
+    local tex = UI.PageTexture(UI:GetCurrentPage())
+    if tex then
+        d.grain:SetTexture(tex, "REPEAT", "REPEAT")
+        if d.grain.SetHorizTile then
+            d.grain:SetHorizTile(true)
+            d.grain:SetVertTile(true)
+        end
+    end
+    d.grain:SetShown(tex ~= nil)
+end
+
 function UI:Dialog(title, width, height)
     if not dialog then
         dialog = UI.Adopt(CreateFrame("Frame", "GHOSTDialog", UIParent, "BasicFrameTemplateWithInset"))
@@ -436,7 +450,7 @@ function UI:Dialog(title, width, height)
         dialog.title = dialog:CreateFontString(nil, "OVERLAY", UI.Font("GameFontNormal"))
         dialog.title:SetPoint("TOP", 0, -5)
         UI.Accent(dialog.title)
-        dialogChrome(dialog)
+        UI.DialogChrome(dialog)
         tinsert(UISpecialFrames, "GHOSTDialog")
     end
     if dialog.body then
@@ -463,17 +477,7 @@ end
 
 function UI:ApplyDialogLook()
     if not dialog or not dialog.fill then return end
-    local c = UI.ThemeColor and UI.ThemeColor() or { 0.055, 0.05, 0.045 }
-    dialog.fill:SetColorTexture(c[1], c[2], c[3], 1)
-    local tex = UI.PageTexture(UI:GetCurrentPage())
-    if tex then
-        dialog.grain:SetTexture(tex, "REPEAT", "REPEAT")
-        if dialog.grain.SetHorizTile then
-            dialog.grain:SetHorizTile(true)
-            dialog.grain:SetVertTile(true)
-        end
-    end
-    dialog.grain:SetShown(tex ~= nil)
+    UI.DialogLook(dialog)
 end
 
 local QUIET = { Cancel = true, Close = true, Back = true, Keep = true, Later = true, ["Not now"] = true, Skip = true }
