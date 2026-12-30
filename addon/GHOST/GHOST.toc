@@ -80,6 +80,7 @@ UI\Crafting.lua
 UI\Poker.lua
 UI\Mines.lua
 UI\Games.lua
+UI\Flight.lua
 UI\Settings.lua
 UI\Setup.lua
 UI\Bank.lua

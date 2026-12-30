@@ -705,6 +705,7 @@ function Client:MakeEnv()
     env.UnitRace = function() return "Orc", "Orc", 2 end
     env.UnitSex = function(unit) return unit == "player" and (client.opts.sex or 2) or nil end
     env.UnitIsConnected = function(unit) return unit == "player" end
+    env.UnitOnTaxi = function(unit) return unit == "player" and client.taxi == true end
     env.UnitIsVisible = function(unit) return unit == "player" end
     env.GetRealmName = function() return client.realm end
     env.GetNormalizedRealmName = function() return (client.realm:gsub("[%s%-]", "")) end
