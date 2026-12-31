@@ -135,4 +135,4 @@ sign for. Results from GHOST versions older than 0.18.0 are not signed and stopp
 ### Leaderboards
 
 Leaderboards are built from those signed results in the ledger, so every guildmate sees the same standings.
-Minesweeper, Solitaire and FreeCell times and Daily Word results come from each player's own report of their own games.
+Minesweeper, Solitaire, FreeCell and Sudoku times, Daily Word results, and Cryptfall and Pinball scores come from each player's own report of their own games.

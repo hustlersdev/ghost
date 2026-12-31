@@ -779,6 +779,9 @@ gameSwitch("Guild games", "Minesweeper", "Off removes Minesweeper from the Games
 gameSwitch("Guild games", "Solitaire", "Off removes Solitaire from the Games list", "solitaire")
 gameSwitch("Guild games", "FreeCell", "Off removes FreeCell from the Games list", "freecell")
 gameSwitch("Guild games", "Daily Word", "Off removes Daily Word from the Games list", "words")
+gameSwitch("Guild games", "Cryptfall", "Off removes Cryptfall from the Games list", "crypt")
+gameSwitch("Guild games", "Pinball", "Off removes Pinball from the Games list", "pinball")
+gameSwitch("Guild games", "Sudoku", "Off removes Sudoku from the Games list", "sudoku")
 gameSwitch("Poker", "Points won from AI count",
     "On: points won from AI players count at Ranked (Points) tables|nOff: hands with AI are free play", "ai")
 UI:AddSetting("games", "Poker", { kind = "check", label = "Chip and card animations",
@@ -808,6 +811,13 @@ UI:AddSetting("games", "Minesweeper", { kind = "check", label = "Question marks"
     set = function(v)
         ns.char = ns.char or {}
         ns.char.msNoMarks = not v or nil
+    end })
+UI:AddSetting("games", "Pinball", { kind = "check", label = "Pinball sounds",
+    tip = "Game sounds for bumpers, targets and jackpots",
+    get = function() return not (ns.char and ns.char.pbQuiet) end,
+    set = function(v)
+        ns.char = ns.char or {}
+        ns.char.pbQuiet = not v or nil
     end })
 local function devSwitch(label, tip, field)
     UI:AddSetting("guild", "In dev", { kind = "check", label = label .. " (WIP)", tip = tip .. "|nOfficers set",
@@ -1000,6 +1010,13 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.27.0",
+        { "Added", "Games", "Cryptfall, a falling-stone game that speeds up and sends a ghost every 10 rows" },
+        { "Added", "Games", "Pinball, a three-ball arcade table with a jackpot to light by spelling GHOST" },
+        { "Added", "Games", "Sudoku in Easy, Medium and Hard, with three undos per puzzle" },
+        { "Added", "Games", "Guild leaderboards and pop-out windows for all three new games" },
+        { "Added", "Settings", "Officer switches for Cryptfall, Pinball and Sudoku under Games" },
+    },
     { v = "0.26.0",
         { "Added", "Games", "Solitaire with Draw 1 and Draw 3, each ranked by best time" },
         { "Added", "Games", "FreeCell with the classic numbered deals" },

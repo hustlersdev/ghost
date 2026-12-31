@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.26.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.27.0. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -306,6 +306,39 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 - One daily word per account, shared by all of its characters.
 - Leaderboards for today's tries and for streaks. The word itself is never sent.
 - Pop-out window (`/dailyword`).
+
+### Cryptfall
+
+- Carved stones fall into a crypt 9 wide and 18 deep. A full row clears, and clearing more rows at once scores more.
+- The speed and the points per row go up every 10 rows, and a ghost arrives that slips through the stones to fill a
+  buried gap.
+- The next three stones are shown, and one stone can be kept for later.
+- Played with the arrow keys, Z, Space, C and P. Other keys still work as usual while playing.
+- Pauses in combat, when chat opens and when the window closes. An unfinished game is kept for next time.
+- Leaderboard of best scores, shared with the guild.
+- Pop-out window (`/cryptfall`).
+
+### Pinball
+
+- An arcade table of GHOST's own, with three balls a game, bumpers, slingshots, lanes and a well.
+- A and D (or the arrow keys, or the left and right mouse buttons) work the flippers. Holding Space or the left button
+  pulls the plunger, and letting go launches the ball.
+- Hitting all five letters of GHOST lights the jackpot in the well. Lighting the three top lanes raises the score
+  multiplier, up to 5x, until the ball is lost. A ball lost in its first seconds comes back once.
+- Escape, combat, typing in chat or closing the window pauses the game. The keyboard goes back to the character then.
+- Leaderboard of best scores, shared with the guild.
+- Pop-out window (`/pinball`).
+
+### Sudoku
+
+- Easy, Medium and Hard. Every puzzle has one answer and can be solved by reasoning, with no guessing.
+- Three undos per puzzle. The Undo button, erasing a number and writing over one each use one. Notes are free.
+- Numbers come from the keyboard or the number row, and the arrow keys move between squares. N or a right-click on a
+  square switches notes on and off.
+- Numbers that repeat in a row, column or box turn red.
+- The clock starts with the puzzle and stops while the game is closed. An unfinished puzzle is kept for next time.
+- Leaderboards of best times and wins for each level, shared with the guild.
+- Pop-out window (`/sudoku`).
 
 ## Screen widgets
 
