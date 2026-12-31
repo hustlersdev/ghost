@@ -307,6 +307,17 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 - Leaderboards for today's tries and for streaks. The word itself is never sent.
 - Pop-out window (`/dailyword`).
 
+### Cryptfall
+
+- Carved stones fall into a crypt 9 wide and 18 deep. A full row clears, and clearing more rows at once scores more.
+- The speed and the points per row go up every 10 rows, and a ghost arrives that slips through the stones to fill a
+  buried gap.
+- The next three stones are shown, and one stone can be kept for later.
+- Played with the arrow keys, Z, Space, C and P. Other keys still work as usual while playing.
+- Pauses in combat, when chat opens and when the window closes. An unfinished game is kept for next time.
+- Leaderboard of best scores, shared with the guild.
+- Pop-out window (`/cryptfall`).
+
 ## Screen widgets
 
 Small windows that stay on screen outside the GHOST window:

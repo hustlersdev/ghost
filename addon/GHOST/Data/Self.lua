@@ -61,6 +61,7 @@ function Self._assemble(raw)
     if ns.Mines then report.ms = ns.Mines.CleanTimes(raw.ms) end
     if ns.Patience then report.pt = ns.Patience.Clean(raw.pt) end
     if ns.Words then report.wd = ns.Words.Clean(raw.wd) end
+    if ns.Crypt then report.cf = ns.Crypt.Clean(raw.cf) end
     if ns.Sims then report.sim = ns.Sims.Clean(raw.sim) end
     return report
 end
@@ -219,6 +220,7 @@ function Self:Build()
         ms = ns.Mines and ns.Mines:Shared(),
         pt = ns.Patience and ns.Patience:Shared(),
         wd = ns.Words and ns.Words:Shared(),
+        cf = ns.Crypt and ns.Crypt:Shared(),
         sim = ns.Sims and ns.Sims:Shared(),
         time = now(),
     })
