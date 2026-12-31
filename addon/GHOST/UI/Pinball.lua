@@ -389,7 +389,10 @@ local function newPage(area, bar, opts)
         local ours = P:Running() and (side ~= nil or key == "SPACE" or key == "ESCAPE")
         if self.SetPropagateKeyboardInput and not InCombatLockdown() then self:SetPropagateKeyboardInput(not ours) end
         if not ours or P.keyed[key] then return end
-        if key == "ESCAPE" then return P:Stop() end
+        if key == "ESCAPE" then
+            P:Stop()
+            return Parts.Deselect()
+        end
         P.keyed[key] = true
         if side then P:Input(side, true) else P:Launch(true) end
     end)

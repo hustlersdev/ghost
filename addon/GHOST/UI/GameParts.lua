@@ -327,6 +327,54 @@ local watcher = {}
 ns.RegisterCallback(watcher, "POKER_CHANGED", watchTurns)
 ns.RegisterCallback(watcher, "DEATHROLL_CHANGED", watchTurns)
 
+local poppers, selected, escape = {}, nil, nil
+
+local function unselect()
+    selected = nil
+    if escape then escape:Hide() end
+end
+
+local function selectWindow(window)
+    if not escape then
+        escape = CreateFrame("Frame", "GHOSTGameSelection", UIParent)
+        escape:Hide()
+        escape:SetScript("OnHide", function(self)
+            if self:IsShown() then return end
+            local page = selected and selected.page
+            selected = nil
+            if not page then return end
+            if page.input then page.input:ClearFocus() end
+            if page.Stop then page:Stop() end
+        end)
+        tinsert(UISpecialFrames, "GHOSTGameSelection")
+    end
+    selected = window
+    escape:Show()
+end
+
+function Parts.Selected() return selected end
+
+function Parts.Deselect()
+    if escape then escape:Hide() end
+end
+
+function Parts.Selectable(window)
+    poppers[#poppers + 1] = window
+    window:HookScript("OnShow", selectWindow)
+    window:HookScript("OnHide", function()
+        if selected == window and not window:IsShown() then unselect() end
+    end)
+end
+
+ns:On("GLOBAL_MOUSE_DOWN", function()
+    local over
+    for _, window in ipairs(poppers) do
+        if window:IsShown() and window:IsMouseOver() then over = window end
+    end
+    if over == selected then return end
+    if over then selectWindow(over) else unselect() end
+end)
+
 local windows = {}
 function Parts.Window(opts, show)
     local window = windows[opts.name]
@@ -380,8 +428,9 @@ function Parts.Window(opts, show)
             window:SetSize(math.max(w + 16, opts.minWidth), h + 24 + TOP + 4)
         end })
         Parts.Minimizer(window, opts.game, opts.title)
-        tinsert(UISpecialFrames, opts.name)
         window:Hide()
+        Parts.Selectable(window)
+        if window.page.input then window.page.input:HookScript("OnEscapePressed", Parts.Deselect) end
         windows[opts.name] = window
     end
     window:SetShown(show or not window:IsShown())
