@@ -318,6 +318,17 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 - Leaderboard of best scores, shared with the guild.
 - Pop-out window (`/cryptfall`).
 
+### Pinball
+
+- An arcade table of GHOST's own, with three balls a game, bumpers, slingshots, lanes and a well.
+- A and D (or the arrow keys, or the left and right mouse buttons) work the flippers. Holding Space or the left button
+  pulls the plunger, and letting go launches the ball.
+- Hitting all five letters of GHOST lights the jackpot in the well. Lighting the three top lanes raises the score
+  multiplier, up to 5x, until the ball is lost. A ball lost in its first seconds comes back once.
+- Escape, combat, typing in chat or closing the window pauses the game. The keyboard goes back to the character then.
+- Leaderboard of best scores, shared with the guild.
+- Pop-out window (`/pinball`).
+
 ## Screen widgets
 
 Small windows that stay on screen outside the GHOST window:

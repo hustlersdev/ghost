@@ -62,6 +62,7 @@ function Self._assemble(raw)
     if ns.Patience then report.pt = ns.Patience.Clean(raw.pt) end
     if ns.Words then report.wd = ns.Words.Clean(raw.wd) end
     if ns.Crypt then report.cf = ns.Crypt.Clean(raw.cf) end
+    if ns.Pinball then report.pb = ns.Pinball.Clean(raw.pb) end
     if ns.Sims then report.sim = ns.Sims.Clean(raw.sim) end
     return report
 end
@@ -221,6 +222,7 @@ function Self:Build()
         pt = ns.Patience and ns.Patience:Shared(),
         wd = ns.Words and ns.Words:Shared(),
         cf = ns.Crypt and ns.Crypt:Shared(),
+        pb = ns.Pinball and ns.Pinball:Shared(),
         sim = ns.Sims and ns.Sims:Shared(),
         time = now(),
     })

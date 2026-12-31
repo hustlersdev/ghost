@@ -114,6 +114,7 @@ function Roster._sanitize(report)
     if ns.Patience then clean.pt = ns.Patience.Clean(report.pt) end
     if ns.Words then clean.wd = ns.Words.Clean(report.wd) end
     if ns.Crypt then clean.cf = ns.Crypt.Clean(report.cf) end
+    if ns.Pinball then clean.pb = ns.Pinball.Clean(report.pb) end
     if ns.Sims then clean.sim = ns.Sims.Clean(report.sim) end
     return clean
 end
