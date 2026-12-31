@@ -298,7 +298,7 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 ### Daily Word
 
 - One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
-- Orange letters are in the right spot, blue ones are in the word at another spot.
+- Green letters are in the right spot, yellow ones are in the word at another spot, and dark gray ones are not used.
 - Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
   Enter submits a full word.
 - The Warcraft words tab keeps going after the daily word: names, places and terms from the game, one after another, never

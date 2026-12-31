@@ -266,7 +266,7 @@ local function newPage(area, bar, opts)
             return word .. UI.Hex("body") .. "   Next word in " .. wait .. "|r"
         end
         if self.input:HasFocus() then return UI.Hex("body") .. "Type a word, Escape stops typing|r" end
-        return UI.Hex("body") .. "Click the board to type|r"
+        return UI.Hex("body") .. "Click an empty square to type|r"
     end
 
     function P:Paint()
@@ -307,8 +307,8 @@ local function newPage(area, bar, opts)
         local marks = W().Keys(t.tries, answer)
         for key, k in pairs(self.keys) do
             k.mark = marks[key]
-            k:Look(marks[key] or "key")
-            UI.Tint(k.text, marks[key] == "miss" and "dim" or "body")
+            k:Look(k.mark == "miss" and "gone" or k.mark or "key")
+            UI.Tint(k.text, k.mark == "miss" and "muted" or "body")
         end
         self.board.bar.right:SetText(t.day and ("Word " .. W().Number(t.day)) or "Unranked")
         self.note:SetText(self:Note(t))
