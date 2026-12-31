@@ -1111,6 +1111,7 @@ local GAMES = {
     { key = "words", label = "Daily Word", icon = "Interface\\Icons\\INV_Misc_Book_09" },
     { key = "crypt", label = "Cryptfall", icon = "Interface\\AddOns\\GHOST\\Media\\Crypt\\Stone5" },
     { key = "pinball", label = "Pinball", icon = "Interface\\AddOns\\GHOST\\Media\\Pinball\\Ball" },
+    { key = "sudoku", label = "Sudoku", icon = "Interface\\AddOns\\GHOST\\Media\\Sudoku" },
 }
 
 local function gameNote(key)
@@ -1130,7 +1131,8 @@ local function gameNote(key)
         local g = ns.Crypt:Game()
         return g.state == "paused" and ("Paused at " .. ns.Crypt.Format(g.score)) or "Single player"
     end
-    if key == "mines" or key == "solitaire" or key == "freecell" or key == "pinball" then return "Single player" end
+    if key == "mines" or key == "solitaire" or key == "freecell" or key == "pinball"
+        or key == "sudoku" then return "Single player" end
     local n = ns.Poker and #ns.Poker:List() or 0
     return n == 1 and "1 table open" or (n == 0 and "No tables open" or (n .. " tables open"))
 end
@@ -1211,7 +1213,7 @@ local function build(container)
     local pkBar = CreateFrame("Frame", nil, container.toolbar)
     pkBar:SetAllPoints()
     local solo = {}
-    for _, key in ipairs({ "mines", "solitaire", "freecell", "words", "crypt", "pinball" }) do
+    for _, key in ipairs({ "mines", "solitaire", "freecell", "words", "crypt", "pinball", "sudoku" }) do
         solo[key] = { area = CreateFrame("Frame", nil, container), bar = CreateFrame("Frame", nil, container.toolbar) }
         solo[key].bar:SetAllPoints()
     end
@@ -1234,9 +1236,10 @@ local function build(container)
     col = gamesColumn(container, function(v)
         pick(v)
         if v == "words" and UI.wordsPage then UI.wordsPage:Focus() end
+        if v == "sudoku" and UI.sudokuPage then UI.sudokuPage:Focus() end
     end)
     for _, area in ipairs({ drArea, pkArea, solo.mines.area, solo.solitaire.area, solo.freecell.area,
-        solo.words.area, solo.crypt.area, solo.pinball.area }) do
+        solo.words.area, solo.crypt.area, solo.pinball.area, solo.sudoku.area }) do
         area:SetPoint("TOPLEFT", col, "TOPRIGHT", 0, 0)
         area:SetPoint("BOTTOMRIGHT")
     end
@@ -1272,12 +1275,14 @@ local function build(container)
     UI.WordsPage(solo.words.area, solo.words.bar)
     UI.CryptPage(solo.crypt.area, solo.crypt.bar)
     UI.PinballPage(solo.pinball.area, solo.pinball.bar)
+    UI.SudokuPage(solo.sudoku.area, solo.sudoku.bar)
     popOut("mines", "Minesweeper", "/mines", function() UI:ToggleMines(true) end)
     popOut("solitaire", "Solitaire", "/solitaire", function() UI:ToggleSolitaire(true) end)
     popOut("freecell", "FreeCell", "/freecell", function() UI:ToggleFreeCell(true) end)
     popOut("words", "Daily Word", "/dailyword", function() UI:ToggleWords(true) end)
     popOut("crypt", "Cryptfall", "/cryptfall", function() UI:ToggleCrypt(true) end)
     popOut("pinball", "Pinball", "/pinball", function() UI:TogglePinball(true) end)
+    popOut("sudoku", "Sudoku", "/sudoku", function() UI:ToggleSudoku(true) end)
     local pkPop = UI:Button(pkBar, "Pop out", 80, function()
         local hub = _G.GHOSTMainFrame
         if hub then hub:Hide() end

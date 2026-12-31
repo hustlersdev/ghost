@@ -63,6 +63,7 @@ function Self._assemble(raw)
     if ns.Words then report.wd = ns.Words.Clean(raw.wd) end
     if ns.Crypt then report.cf = ns.Crypt.Clean(raw.cf) end
     if ns.Pinball then report.pb = ns.Pinball.Clean(raw.pb) end
+    if ns.Sudoku then report.su = ns.Sudoku.Clean(raw.su) end
     if ns.Sims then report.sim = ns.Sims.Clean(raw.sim) end
     return report
 end
@@ -223,6 +224,7 @@ function Self:Build()
         wd = ns.Words and ns.Words:Shared(),
         cf = ns.Crypt and ns.Crypt:Shared(),
         pb = ns.Pinball and ns.Pinball:Shared(),
+        su = ns.Sudoku and ns.Sudoku:Shared(),
         sim = ns.Sims and ns.Sims:Shared(),
         time = now(),
     })

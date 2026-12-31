@@ -24,7 +24,7 @@ The window's pages, grouped by the words behind the addon's name. Each has its o
 | **Guild Hub** | Overview, Roster, Officers | Message of the day, recent activity, the full roster with gear, specs, alts and attendance, and the officers' desk |
 | **Organize** | Teams, Calendar, Journal | Raid teams and roles, raid nights and events with sign-ups and attendance, loot tables, loot history and reserves |
 | **Share** | Crafting, Bank | Who can craft what, craft requests, a recipe library, and the guild vault with its logs and requests |
-| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker, Minesweeper, Solitaire, FreeCell, Daily Word, Cryptfall and Pinball. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
+| **Tools** | LFG, Scratchpad, Layers, Sims, Games | Boss plans on a drawing board, Deathroll, Poker, Minesweeper, Solitaire, FreeCell, Daily Word, Cryptfall, Pinball and Sudoku. LFG (a dungeon bulletin board), Layers (layer swaps) and Sims (WoWSims results) are off by default |
 
 Some highlights:
 
@@ -39,7 +39,7 @@ Some highlights:
   each one, and a craft request reaches the right crafters as a quiet whisper.
 - **Guild games with fair dealing.** Poker tables (Hold'em, Omaha, five-card draw) with a shuffle every seat can
   check, Deathroll with debts settled by trade, Minesweeper, Solitaire, FreeCell, a Daily Word,
-  Cryptfall and Pinball, all with guild leaderboards.
+  Cryptfall, Pinball and Sudoku, all with guild leaderboards.
 - **On-screen widgets** for the next raid, who is online, recent loot, loot to roll, attendance and the guild bank.
 
 The full tour is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -91,6 +91,7 @@ Everything chosen in setup can be changed later under Settings.
 | `/dailyword` | Opens the Daily Word pop-out |
 | `/cryptfall` | Opens the Cryptfall pop-out |
 | `/pinball` | Opens the Pinball pop-out |
+| `/sudoku` | Opens the Sudoku pop-out |
 
 Key bindings for **Open GHOST**, the Scratchpad, pinned notes and Deathroll are under the game's Key Bindings, in
 the GHOST section. GHOST also shows up in the game's Options > AddOns.

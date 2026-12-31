@@ -54,6 +54,8 @@ Data\WarcraftWords.lua
 Data\Words.lua
 Data\Crypt.lua
 Data\Pinball.lua
+Data\SudokuList.lua
+Data\Sudoku.lua
 Data\Sims.lua
 Data\Layers.lua
 Data\Scratchpad.lua
@@ -91,6 +93,7 @@ UI\Patience.lua
 UI\Words.lua
 UI\Crypt.lua
 UI\Pinball.lua
+UI\Sudoku.lua
 UI\Games.lua
 UI\Flight.lua
 UI\Settings.lua

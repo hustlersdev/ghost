@@ -5,7 +5,7 @@ local WIDTH = 300
 local CHECKS = { 0.5, 1.5, 3 }
 local POPOUTS = { "GHOSTDeathrollFrame", "GHOSTPokerFrame", "GHOSTMinesFrame",
     "GHOSTSolitaireFrame", "GHOSTFreeCellFrame", "GHOSTWordFrame", "GHOSTCryptFrame",
-    "GHOSTPinballFrame" }
+    "GHOSTPinballFrame", "GHOSTSudokuFrame" }
 
 local window
 local flight = 0
