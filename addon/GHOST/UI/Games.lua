@@ -1404,8 +1404,8 @@ function UI:ToggleDeathroll(show)
         window:SetScript("OnShow", refreshAll)
         window:SetScript("OnHide", refreshAll)
         UI.GameParts.Minimizer(window, "deathroll", "Deathroll")
-        tinsert(UISpecialFrames, "GHOSTDeathrollFrame")
         window:Hide()
+        UI.GameParts.Selectable(window)
     end
     window:SetShown(show or not window:IsShown())
 end

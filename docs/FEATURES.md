@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.28.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.28.1. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -261,6 +261,9 @@ The minimize button on a pop-out window shrinks it to a small ghost with the gam
 again, dragging moves the ghost, and a right-click closes it. The ghost remembers its place for each game. It bounces
 when a Poker or Deathroll turn is waiting, and a minimized Poker table counts as being at the table.
 
+Opening or clicking a pop-out window selects it. Escape lets go of a selected window and leaves it open, so the next
+Escape works as usual in the game. The X closes the window.
+
 ### Deathroll
 
 - Deathpot lobbies for a group, or 1v1 duels, with a stake in gold.
@@ -318,7 +321,8 @@ when a Poker or Deathroll turn is waiting, and a minimized Poker table counts as
   buried gap.
 - The next three stones are shown, and one stone can be kept for later.
 - Played with the arrow keys, Z, Space, C and P. Other keys still work as usual while playing.
-- Pauses in combat, when chat opens and when the window closes. An unfinished game is kept for next time.
+- Pauses in combat, when chat opens, when the window closes and when Escape lets go of the pop-out window. An
+  unfinished game is kept for next time.
 - Leaderboard of best scores, shared with the guild.
 - Pop-out window (`/cryptfall`).
 
