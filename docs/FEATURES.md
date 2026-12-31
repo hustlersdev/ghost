@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.28.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.28.1. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).

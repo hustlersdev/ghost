@@ -1010,6 +1010,10 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.28.1",
+        { "Fixed", "Games", "Escape deselects a game pop-out and leaves it open instead of closing it" },
+        { "Fixed", "Games", "Escape on a selected pop-out pauses Pinball and Cryptfall" },
+    },
     { v = "0.28.0",
         { "Added", "Games", "Minimize button on every game pop-out, shrinking it to a small movable ghost" },
         { "Added", "Games", "Minimized ghosts bounce when a Poker or Deathroll turn is waiting" },
