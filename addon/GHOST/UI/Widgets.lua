@@ -3108,19 +3108,26 @@ function UI.InviteCommand(name)
 end
 
 function UI:MiniButton(frame, onClick, line)
+    local art = "Interface\\AddOns\\GHOST\\Media\\Minimize"
     local mini = CreateFrame("Button", nil, frame)
-    mini:SetSize(20, 18)
+    mini:SetSize(24, 24)
     if type(frame.CloseButton) == "table" then
-        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 2, 0)
+        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 0, 0)
+        mini:SetFrameLevel(frame.CloseButton:GetFrameLevel())
     else
-        mini:SetPoint("TOPRIGHT", -24, -2)
+        mini:SetPoint("TOPRIGHT", -24, 0)
     end
-    local dash = mini:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
-    dash:SetPoint("CENTER", 0, 3)
-    dash:SetText("_")
+    local face = mini:CreateTexture(nil, "ARTWORK")
+    face:SetAllPoints()
+    face:SetTexture(art)
     local hl = mini:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    hl:SetTexture(art)
+    hl:SetBlendMode("ADD")
+    hl:SetAlpha(0.45)
+    mini:SetScript("OnMouseDown", function() face:SetVertexColor(0.7, 0.7, 0.7) end)
+    mini:SetScript("OnMouseUp", function() face:SetVertexColor(1, 1, 1) end)
+    mini:SetScript("OnHide", function() face:SetVertexColor(1, 1, 1) end)
     mini:SetScript("OnClick", onClick)
     mini:SetScript("OnEnter", function(self)
         ns.TipOwner(self)
