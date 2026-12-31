@@ -3106,3 +3106,35 @@ function UI.InviteCommand(name)
     local first = UI.InviteName(name)
     return first and ("/ginvite " .. first) or nil
 end
+
+function UI:MiniButton(frame, onClick, line)
+    local art = "Interface\\AddOns\\GHOST\\Media\\Minimize"
+    local mini = CreateFrame("Button", nil, frame)
+    mini:SetSize(24, 24)
+    if type(frame.CloseButton) == "table" then
+        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 0, 0)
+        mini:SetFrameLevel(frame.CloseButton:GetFrameLevel())
+    else
+        mini:SetPoint("TOPRIGHT", -24, 0)
+    end
+    local face = mini:CreateTexture(nil, "ARTWORK")
+    face:SetAllPoints()
+    face:SetTexture(art)
+    local hl = mini:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture(art)
+    hl:SetBlendMode("ADD")
+    hl:SetAlpha(0.45)
+    mini:SetScript("OnMouseDown", function() face:SetVertexColor(0.7, 0.7, 0.7) end)
+    mini:SetScript("OnMouseUp", function() face:SetVertexColor(1, 1, 1) end)
+    mini:SetScript("OnHide", function() face:SetVertexColor(1, 1, 1) end)
+    mini:SetScript("OnClick", onClick)
+    mini:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Minimize", 1, 1, 1)
+        if line then GameTooltip:AddLine(line, nil, nil, nil, true) end
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", GameTooltip_Hide)
+    return mini
+end

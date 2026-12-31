@@ -194,27 +194,7 @@ local function build()
         redraw()
     end
     if type(frame.CloseButton) == "table" then frame.CloseButton:SetScript("OnClick", frame.close) end
-    local mini = CreateFrame("Button", nil, frame)
-    mini:SetSize(20, 18)
-    if type(frame.CloseButton) == "table" then
-        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 2, 0)
-    else
-        mini:SetPoint("TOPRIGHT", -24, -2)
-    end
-    local dash = mini:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
-    dash:SetPoint("CENTER", 0, 3)
-    dash:SetText("_")
-    local miniHl = mini:CreateTexture(nil, "HIGHLIGHT")
-    miniHl:SetAllPoints()
-    miniHl:SetTexture(HOVER)
-    mini:SetScript("OnClick", frame.minimize)
-    mini:SetScript("OnEnter", function(self)
-        ns.TipOwner(self)
-        GameTooltip:SetText("Minimize")
-        GameTooltip:Show()
-    end)
-    mini:SetScript("OnLeave", GameTooltip_Hide)
-    frame.mini = mini
+    frame.mini = UI:MiniButton(frame, frame.minimize)
     local bar = CreateFrame("Button", nil, frame)
     bar:SetPoint("TOPLEFT", 4, -2)
     bar:SetPoint("TOPRIGHT", -48, -2)

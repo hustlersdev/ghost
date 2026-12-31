@@ -1114,6 +1114,14 @@ local GAMES = {
     { key = "sudoku", label = "Sudoku", icon = "Interface\\AddOns\\GHOST\\Media\\Sudoku" },
 }
 
+function UI.GameIcon(texture, key)
+    for _, g in ipairs(GAMES) do
+        if g.key == key then
+            if g.suit then UI.SuitArt(texture, g.suit, true) else texture:SetTexture(g.icon) end
+        end
+    end
+end
+
 local function gameNote(key)
     if key == "deathroll" then
         local n = 0
@@ -1164,7 +1172,7 @@ local function gamesColumn(container, pick)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(24, 24)
         r.icon:SetPoint("LEFT", 8, 0)
-        if g.suit then UI.SuitArt(r.icon, g.suit, true) else r.icon:SetTexture(g.icon) end
+        UI.GameIcon(r.icon, g.key)
         r.name = UI:Text(r, "GameFontNormal", g.label)
         r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 1)
         r.name:SetPoint("RIGHT", -4, 0)
@@ -1395,6 +1403,7 @@ function UI:ToggleDeathroll(show)
         if size then window:SetSize(size[1], size[2]) end
         window:SetScript("OnShow", refreshAll)
         window:SetScript("OnHide", refreshAll)
+        UI.GameParts.Minimizer(window, "deathroll", "Deathroll")
         tinsert(UISpecialFrames, "GHOSTDeathrollFrame")
         window:Hide()
     end

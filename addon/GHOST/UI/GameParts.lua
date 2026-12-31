@@ -192,6 +192,141 @@ function Parts.SideButton(P, bar, opts)
     return P.boardBtn
 end
 
+local GHOST_SIZE = 48
+local GHOST_ART = "Interface\\AddOns\\GHOST\\Media\\Mines\\Ghost"
+local ghosts = {}
+
+local function ghostTurn(g)
+    local on = g:IsShown() and UI.GameTurn ~= nil and UI.GameTurn(g.game)
+    if on == g.turn then return end
+    g.turn = on
+    g.face:SetTexture(on and GHOST_ART .. "Oh" or GHOST_ART)
+    g.face:SetPoint("CENTER", 0, 0)
+    g.clock = 0
+    g:SetScript("OnUpdate", on and function(self, elapsed)
+        self.clock = self.clock + elapsed
+        self.face:SetPoint("CENTER", 0, math.abs(math.sin(self.clock * 4)) * 8)
+    end or nil)
+end
+
+local function placeGhost(g, mini)
+    g:ClearAllPoints()
+    local place = ns.char and ns.char.ghostPlace and ns.char.ghostPlace[g.game]
+    if place then
+        g:SetPoint(place[1], UIParent, place[2], place[3], place[4])
+        return
+    end
+    local left, bottom, w, h = mini:GetRect()
+    if not left then
+        g:SetPoint("CENTER")
+        return
+    end
+    local ratio = mini:GetEffectiveScale() / g:GetEffectiveScale()
+    local x, y = (left + w / 2) * ratio, (bottom + h / 2) * ratio
+    local moved = true
+    while moved do
+        moved = false
+        for _, other in pairs(ghosts) do
+            if other ~= g and other:IsShown() and other.x and math.abs(other.x - x) < GHOST_SIZE
+                and math.abs(other.y - y) < GHOST_SIZE then
+                x = other.x - GHOST_SIZE
+                moved = true
+            end
+        end
+    end
+    g.x, g.y = x, y
+    g:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+end
+
+local function newGhost(window, game, title)
+    local g = CreateFrame("Button", nil, UIParent)
+    g.game = game
+    g:SetSize(GHOST_SIZE, GHOST_SIZE)
+    g:SetFrameStrata("HIGH")
+    g:SetClampedToScreen(true)
+    g:SetMovable(true)
+    g:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    g:RegisterForDrag("LeftButton")
+    g.face = g:CreateTexture(nil, "ARTWORK")
+    g.face:SetSize(GHOST_SIZE, GHOST_SIZE)
+    g.face:SetPoint("CENTER", 0, 0)
+    g.face:SetTexture(GHOST_ART)
+    g.icon = g:CreateTexture(nil, "OVERLAY")
+    g.icon:SetSize(18, 18)
+    g.icon:SetPoint("BOTTOMRIGHT", 0, 0)
+    if UI.GameIcon then UI.GameIcon(g.icon, game) end
+    local function drop(self)
+        if not self.moving then return end
+        self.moving = nil
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        if not point then return end
+        self.x, self.y = nil, nil
+        ns.char = ns.char or {}
+        ns.char.ghostPlace = ns.char.ghostPlace or {}
+        ns.char.ghostPlace[game] = { point, rel, x, y }
+    end
+    g:SetScript("OnDragStart", function(self)
+        GameTooltip_Hide()
+        self.moving = true
+        self:StartMoving()
+    end)
+    g:SetScript("OnDragStop", drop)
+    g:SetScript("OnHide", function(self)
+        drop(self)
+        ghostTurn(self)
+    end)
+    g:SetScript("OnClick", function(self, button)
+        GameTooltip_Hide()
+        self:Hide()
+        if button == "RightButton" then return end
+        window:Show()
+        if window.page and window.page.Focus then window.page:Focus() end
+    end)
+    g:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText(title, 1, 1, 1)
+        if self.turn then GameTooltip:AddLine("A turn is waiting") end
+        GameTooltip:AddLine("Click to open")
+        GameTooltip:AddLine("Drag to move")
+        GameTooltip:AddLine("Right-click to close")
+        GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", GameTooltip_Hide)
+    g:Hide()
+    ghosts[game] = g
+    return g
+end
+
+function Parts.Minimized(game)
+    return ghosts[game] ~= nil and ghosts[game]:IsShown()
+end
+
+function Parts.Minimizer(window, game, title)
+    local mini
+    mini = UI:MiniButton(window, function()
+        GameTooltip_Hide()
+        local g = window.ghost or newGhost(window, game, title)
+        window.ghost = g
+        placeGhost(g, mini)
+        window:Hide()
+        g:Show()
+        ghostTurn(g)
+    end, "Shrinks the window to a ghost")
+    window:HookScript("OnShow", function()
+        if window.ghost then window.ghost:Hide() end
+    end)
+    window.mini = mini
+    return mini
+end
+
+local function watchTurns()
+    for _, g in pairs(ghosts) do ghostTurn(g) end
+end
+local watcher = {}
+ns.RegisterCallback(watcher, "POKER_CHANGED", watchTurns)
+ns.RegisterCallback(watcher, "DEATHROLL_CHANGED", watchTurns)
+
 local windows = {}
 function Parts.Window(opts, show)
     local window = windows[opts.name]
@@ -244,6 +379,7 @@ function Parts.Window(opts, show)
         window.page = opts.page(body, top, { compact = true, onFit = function(w, h)
             window:SetSize(math.max(w + 16, opts.minWidth), h + 24 + TOP + 4)
         end })
+        Parts.Minimizer(window, opts.game, opts.title)
         tinsert(UISpecialFrames, opts.name)
         window:Hide()
         windows[opts.name] = window
