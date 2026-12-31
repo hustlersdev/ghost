@@ -1010,6 +1010,13 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.27.0",
+        { "Added", "Games", "Cryptfall, a falling-stone game that speeds up and sends a ghost every 10 rows" },
+        { "Added", "Games", "Pinball, a three-ball arcade table with a jackpot to light by spelling GHOST" },
+        { "Added", "Games", "Sudoku in Easy, Medium and Hard, with three undos per puzzle" },
+        { "Added", "Games", "Guild leaderboards and pop-out windows for all three new games" },
+        { "Added", "Settings", "Officer switches for Cryptfall, Pinball and Sudoku under Games" },
+    },
     { v = "0.26.0",
         { "Added", "Games", "Solitaire with Draw 1 and Draw 3, each ranked by best time" },
         { "Added", "Games", "FreeCell with the classic numbered deals" },
