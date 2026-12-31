@@ -1010,6 +1010,12 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.28.0",
+        { "Added", "Games", "Minimize button on every game pop-out, shrinking it to a small movable ghost" },
+        { "Added", "Games", "Minimized ghosts bounce when a Poker or Deathroll turn is waiting" },
+        { "Changed", "Games", "Daily Word tiles are green for the right spot and yellow for the wrong spot" },
+        { "Changed", "Loot", "The roll window has the same clearer minimize button" },
+    },
     { v = "0.27.0",
         { "Added", "Games", "Cryptfall, a falling-stone game that speeds up and sends a ghost every 10 rows" },
         { "Added", "Games", "Pinball, a three-ball arcade table with a jackpot to light by spelling GHOST" },

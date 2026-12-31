@@ -60,6 +60,17 @@ local function sound(name)
     return false
 end
 
+local heardTurn
+local function turnSound(view)
+    local key = table.concat({ view.id, view.handNo or 0, view.hand.street or "", view.phase or "",
+        #(view.hand.log or {}) }, ":")
+    if key ~= heardTurn then
+        heardTurn = key
+        sound("turn")
+    end
+    return key
+end
+
 local function who(key)
     if PK().IsBot(key) then return UI.Hex("body") .. PK().BotName(key) .. "|r" end
     return UI.ColoredName(key)
@@ -2032,10 +2043,7 @@ local function newPage(area, bar, opts)
         if self.rankings and self.rankings:IsShown() then self.rankings:Mark(made, self.madeKick) end
         local away = PK().HostAway(view)
         local myTurn = not away and i and view.hand and view.hand.toAct == i
-        local turnKey = myTurn and table.concat({ view.id, view.handNo or 0, view.hand.street or "",
-            view.phase or "", #(view.hand.log or {}) }, ":") or nil
-        if turnKey and turnKey ~= self.turnKey then sound("turn") end
-        self.turnKey = turnKey
+        self.turnKey = myTurn and turnSound(view) or nil
         local legal = myTurn and legalFor(view) or nil
         self.drawing = myTurn and view.phase == "draw"
         if not self.drawing then self.discard = {} end
@@ -2639,20 +2647,36 @@ function UI.PokerPage(area, bar, opts)
     return P
 end
 
-local function myTurn()
+local function pokerTurn()
     local view = PK():Mine()
     local hand = view and view.hand
     if hand and hand.toAct and (view.phase == "bet" or view.phase == "draw") then
         local p = hand.players[hand.toAct]
         if p and p.key == me() then return true end
     end
+    return false
+end
+
+local function rollTurn()
     local DR = ns.Deathroll
     local lobby = DR and DR.Mine and DR:Mine()
-    return lobby ~= nil and DR._current and DR._current(lobby) == me()
+    return lobby ~= nil and DR._current ~= nil and DR._current(lobby) == me()
+end
+
+local function myTurn() return pokerTurn() or rollTurn() end
+
+function UI.GameTurn(game)
+    if game == "poker" then
+        local on = pokerTurn()
+        if on then turnSound(PK():Mine()) end
+        return on
+    end
+    if game == "deathroll" then return rollTurn() end
+    return false
 end
 
 function UI.PokerLooking()
-    if poppedOut() then return true end
+    if poppedOut() or UI.GameParts.Minimized("poker") then return true end
     local hub = _G.GHOSTMainFrame
     return hub ~= nil and hub:IsShown() and UI.GetCurrentPage ~= nil and UI:GetCurrentPage() == "games"
         and (ns.char and ns.char.game) == "poker"
@@ -2811,11 +2835,6 @@ function UI:TogglePoker(show)
         end)
         UI.FitButton(hub)
         hub:SetHeight(18)
-        if window.CloseButton then
-            hub:SetPoint("RIGHT", window.CloseButton, "LEFT", -2, 0)
-        else
-            hub:SetPoint("TOPRIGHT", -30, -2)
-        end
         local level = window:GetFrameLevel()
         for _, child in ipairs({ window.NineSlice, window.CloseButton, window.TitleContainer }) do
             if type(child) == "table" and child.GetFrameLevel then level = math.max(level, child:GetFrameLevel()) end
@@ -2834,6 +2853,9 @@ function UI:TogglePoker(show)
             if mainPage then mainPage:Refresh() end
         end)
         window:SetScript("OnSizeChanged", function() P:Refresh() end)
+        local mini = UI.GameParts.Minimizer(window, "poker", "Poker")
+        mini:SetFrameLevel(level + 1)
+        hub:SetPoint("RIGHT", mini, "LEFT", -2, 0)
         tinsert(UISpecialFrames, "GHOSTPokerFrame")
         window:Hide()
     end

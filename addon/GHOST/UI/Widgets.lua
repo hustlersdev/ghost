@@ -2908,9 +2908,9 @@ UI.MINE_PAINT = { tile = { 0.40, 0.35, 0.27, 1 }, light = { 0.70, 0.62, 0.46, 1 
     { 0.05, 0.20, 0.85 }, { 0.05, 0.48, 0.10 }, { 0.80, 0.08, 0.06 }, { 0.10, 0.05, 0.50 },
     { 0.50, 0.05, 0.05 }, { 0.02, 0.45, 0.48 }, { 0.10, 0.08, 0.06 }, { 0.40, 0.38, 0.34 } }
 
-UI.WORD_PAINT = { hit = { 0.80, 0.42, 0.04, 1 }, near = { 0.05, 0.36, 0.72, 1 }, miss = { 0.20, 0.19, 0.18, 1 },
-    empty = { 0.07, 0.06, 0.05, 1 }, key = { 0.36, 0.33, 0.28, 1 }, edge = { 0.30, 0.26, 0.18, 1 },
-    ready = { 0.50, 0.42, 0.24, 1 }, active = { 1, 0.82, 0, 1 } }
+UI.WORD_PAINT = { hit = { 0.18, 0.50, 0.18, 1 }, near = { 0.64, 0.47, 0.04, 1 }, miss = { 0.22, 0.22, 0.22, 1 },
+    empty = { 0.07, 0.06, 0.05, 1 }, key = { 0.40, 0.37, 0.32, 1 }, gone = { 0.11, 0.11, 0.11, 1 },
+    edge = { 0.30, 0.26, 0.18, 1 }, ready = { 0.50, 0.42, 0.24, 1 }, active = { 1, 0.82, 0, 1 } }
 
 UI.SUDOKU_PAINT = { thick = { 0.62, 0.48, 0.20, 1 }, thin = { 0.30, 0.26, 0.18, 1 }, empty = { 0.09, 0.08, 0.07, 1 },
     given = { 0.16, 0.15, 0.13, 1 }, near = { 0.23, 0.20, 0.14, 1 }, same = { 0.44, 0.34, 0.08, 1 },
@@ -3105,4 +3105,36 @@ end
 function UI.InviteCommand(name)
     local first = UI.InviteName(name)
     return first and ("/ginvite " .. first) or nil
+end
+
+function UI:MiniButton(frame, onClick, line)
+    local art = "Interface\\AddOns\\GHOST\\Media\\Minimize"
+    local mini = CreateFrame("Button", nil, frame)
+    mini:SetSize(24, 24)
+    if type(frame.CloseButton) == "table" then
+        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 0, 0)
+        mini:SetFrameLevel(frame.CloseButton:GetFrameLevel())
+    else
+        mini:SetPoint("TOPRIGHT", -24, 0)
+    end
+    local face = mini:CreateTexture(nil, "ARTWORK")
+    face:SetAllPoints()
+    face:SetTexture(art)
+    local hl = mini:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture(art)
+    hl:SetBlendMode("ADD")
+    hl:SetAlpha(0.45)
+    mini:SetScript("OnMouseDown", function() face:SetVertexColor(0.7, 0.7, 0.7) end)
+    mini:SetScript("OnMouseUp", function() face:SetVertexColor(1, 1, 1) end)
+    mini:SetScript("OnHide", function() face:SetVertexColor(1, 1, 1) end)
+    mini:SetScript("OnClick", onClick)
+    mini:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Minimize", 1, 1, 1)
+        if line then GameTooltip:AddLine(line, nil, nil, nil, true) end
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", GameTooltip_Hide)
+    return mini
 end

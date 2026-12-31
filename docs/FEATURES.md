@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.27.0. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.28.0. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -257,6 +257,10 @@ game, off for the guild in Settings > Games.
 A small window offers to open Games when a flight path starts, and goes away on landing. Its Don't show this again
 box turns it off, and Settings > Games > Offer games on flights turns it back on.
 
+The minimize button on a pop-out window shrinks it to a small ghost with the game's icon. A click opens the window
+again, dragging moves the ghost, and a right-click closes it. The ghost remembers its place for each game. It bounces
+when a Poker or Deathroll turn is waiting, and a minimized Poker table counts as being at the table.
+
 ### Deathroll
 
 - Deathpot lobbies for a group, or 1v1 duels, with a stake in gold.
@@ -298,7 +302,7 @@ box turns it off, and Settings > Games > Offer games on flights turns it back on
 ### Daily Word
 
 - One five-letter word a day, the same for the whole guild, with six tries. It changes at midnight server time.
-- Orange letters are in the right spot, blue ones are in the word at another spot.
+- Green letters are in the right spot, yellow ones are in the word at another spot, and dark gray ones are not used.
 - Letters come from the keyboard or the on-screen keys. A click on a letter in the current row removes it, and Try? or
   Enter submits a full word.
 - The Warcraft words tab keeps going after the daily word: names, places and terms from the game, one after another, never

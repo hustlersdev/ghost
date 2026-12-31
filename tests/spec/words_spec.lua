@@ -145,6 +145,23 @@ describe("Daily Word page", function()
         press("back")
         enter(wrong(W, W.LAUNCH, 1)[1])
         assert.are.equal(1, #W:Today().tries)
+        local painted, UI = {}, c.ns.UI
+        local paint = UI.WordPaint
+        UI.WordPaint = function(tex, key)
+            painted[tex] = key
+            return paint(tex, key)
+        end
+        P:Paint()
+        UI.WordPaint = paint
+        local gone = 0
+        for _, k in pairs(P.keys) do
+            assert.are.equal(k.mark == "miss" and "gone" or k.mark or "key", painted[k.fill])
+            if k.mark == "miss" then gone = gone + 1 end
+        end
+        assert.is_true(gone > 0)
+        P.input:ClearFocus()
+        P:Paint()
+        assert.is_truthy(P.note:GetText():find("Click an empty square to type", 1, true))
         enter(W.For(W.LAUNCH))
         assert.are.equal("hit", P.tiles[2][5].mark)
         assert.is_truthy(P.note:GetText():find("Solved", 1, true))
