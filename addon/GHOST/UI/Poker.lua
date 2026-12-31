@@ -2856,8 +2856,8 @@ function UI:TogglePoker(show)
         local mini = UI.GameParts.Minimizer(window, "poker", "Poker")
         mini:SetFrameLevel(level + 1)
         hub:SetPoint("RIGHT", mini, "LEFT", -2, 0)
-        tinsert(UISpecialFrames, "GHOSTPokerFrame")
         window:Hide()
+        UI.GameParts.Selectable(window)
     end
     local open = show or not window:IsShown()
     if open and mainPage and mainPage.pick then
