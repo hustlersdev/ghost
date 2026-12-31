@@ -3106,3 +3106,28 @@ function UI.InviteCommand(name)
     local first = UI.InviteName(name)
     return first and ("/ginvite " .. first) or nil
 end
+
+function UI:MiniButton(frame, onClick, line)
+    local mini = CreateFrame("Button", nil, frame)
+    mini:SetSize(20, 18)
+    if type(frame.CloseButton) == "table" then
+        mini:SetPoint("RIGHT", frame.CloseButton, "LEFT", 2, 0)
+    else
+        mini:SetPoint("TOPRIGHT", -24, -2)
+    end
+    local dash = mini:CreateFontString(nil, "OVERLAY", UI.Font("GameFontHighlight"))
+    dash:SetPoint("CENTER", 0, 3)
+    dash:SetText("_")
+    local hl = mini:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-HighlightBar-Blue")
+    mini:SetScript("OnClick", onClick)
+    mini:SetScript("OnEnter", function(self)
+        ns.TipOwner(self)
+        GameTooltip:SetText("Minimize", 1, 1, 1)
+        if line then GameTooltip:AddLine(line, nil, nil, nil, true) end
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", GameTooltip_Hide)
+    return mini
+end

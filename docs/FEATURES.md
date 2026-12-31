@@ -257,6 +257,10 @@ game, off for the guild in Settings > Games.
 A small window offers to open Games when a flight path starts, and goes away on landing. Its Don't show this again
 box turns it off, and Settings > Games > Offer games on flights turns it back on.
 
+The minimize button on a pop-out window shrinks it to a small ghost with the game's icon. A click opens the window
+again, dragging moves the ghost, and a right-click closes it. The ghost remembers its place for each game. It bounces
+when a Poker or Deathroll turn is waiting, and a minimized Poker table counts as being at the table.
+
 ### Deathroll
 
 - Deathpot lobbies for a group, or 1v1 duels, with a stake in gold.
