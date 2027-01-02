@@ -289,6 +289,7 @@ Escape works as usual in the game. The X closes the window.
 ### Minesweeper
 
 - Beginner, Intermediate, Expert and Custom boards.
+- The timer stops while the game is closed or minimized.
 - Leaderboards for each board, shared with the guild.
 - Pop-out window (`/mines`).
 
