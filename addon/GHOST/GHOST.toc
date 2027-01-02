@@ -53,6 +53,7 @@ Data\WordList.lua
 Data\WarcraftWords.lua
 Data\Words.lua
 Data\Crypt.lua
+Data\PinballTables.lua
 Data\Pinball.lua
 Data\SudokuList.lua
 Data\Sudoku.lua

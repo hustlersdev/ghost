@@ -2937,6 +2937,23 @@ function UI.MinePaint(tex, key)
     tex:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
 end
 
+UI.PINBALL_PAINT = { grave = { 0.48, 1, 0.62 }, dragon = { 1, 0.55, 0.16 }, moon = { 0.45, 0.88, 1 },
+    works = { 1, 0.76, 0.34 } }
+
+function UI.PinballTint(tex, key, fill)
+    local c = UI.PINBALL_PAINT[key] or UI.PINBALL_PAINT.grave
+    if fill then tex:SetColorTexture(c[1], c[2], c[3], 1) else tex:SetVertexColor(c[1], c[2], c[3]) end
+end
+
+function UI.PinballHurt(tex, part)
+    tex:SetVertexColor(1, 1 - part * 0.55, 1 - part * 0.55)
+end
+
+function UI.PinballText(fs, key)
+    local c = UI.PINBALL_PAINT[key] or UI.PINBALL_PAINT.grave
+    fs:SetTextColor(c[1], c[2], c[3])
+end
+
 function UI.MineText(fs, key)
     local c = UI.MINE_PAINT[key] or UI.MINE_PAINT[1]
     fs:SetTextColor(c[1], c[2], c[3])

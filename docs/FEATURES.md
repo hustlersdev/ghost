@@ -329,13 +329,20 @@ Escape works as usual in the game. The X closes the window.
 
 ### Pinball
 
-- An arcade table of GHOST's own, with three balls a game, bumpers, slingshots, lanes and a well.
+- Four machines of GHOST's own, each with its own layout and art, three balls a game:
+  - Graveyard: pumpkin bumpers under a full moon, and a ghost that wanders the hill until it is banished.
+  - Dragon's Lair: a dragon guarding its gold. Its drop targets fall when hit, and five hits slay the dragon.
+  - Moonwell: a pool that swirls the ball in and throws it back up through an arc of glowing mushrooms.
+  - Clockwork: turning gears that fling the ball, a furnace to feed and a third flipper.
+- The Games page lists the machines beside the table, and the arrows in the pop-out window switch between them. Switching
+  pauses a game, and each machine keeps its own until the next reload.
 - A and D (or the arrow keys, or the left and right mouse buttons) work the flippers. Holding Space or the left button
   pulls the plunger, and letting go launches the ball.
-- Hitting all five letters of GHOST lights the jackpot in the well. Lighting the three top lanes raises the score
-  multiplier, up to 5x, until the ball is lost. A ball lost in its first seconds comes back once.
+- Spelling the machine's word (GHOST, EMBER, LUNAR or STEAM) lights the jackpot in its well. The jackpot also brings a
+  second ball, and points are doubled while both are in play. Lighting all the lanes raises the score multiplier, up to
+  5x, until the ball is lost. A ball lost in its first seconds comes back once.
 - Escape, combat, typing in chat or closing the window pauses the game. The keyboard goes back to the character then.
-- Leaderboard of best scores, shared with the guild.
+- A leaderboard of best scores for each machine, shared with the guild.
 - Pop-out window (`/pinball`).
 
 ### Sudoku
