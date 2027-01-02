@@ -272,6 +272,8 @@ local function newPage(area, bar, opts)
         if near[i] then look = "near" end
         if value and value == self.same then look = "same" end
         if clash then look = "clash" end
+        local wrong = value and S().Wrong(g, i)
+        if wrong then look = "wrong" end
         c.look = look
         UI.SudokuPaint(c.fill, look)
         local on = i == self.pick and g.state == "playing"
@@ -280,7 +282,11 @@ local function newPage(area, bar, opts)
         c.fill:SetPoint("TOPLEFT", on and 2 or 0, on and -2 or 0)
         c.fill:SetPoint("BOTTOMRIGHT", on and -2 or 0, on and 2 or 0)
         c.text:SetText(value and tostring(value) or "")
-        UI.Tint(c.text, (given or clash) and "white" or "reset")
+        if wrong then
+            UI.SudokuText(c.text, "bad")
+        else
+            UI.Tint(c.text, (given or clash) and "white" or "reset")
+        end
         self:Marks(c, g, i)
     end
 
@@ -292,7 +298,7 @@ local function newPage(area, bar, opts)
             return UI.Good() .. best .. S().Format(S().Tenths(g)) .. "|r"
         end
         if S().Empty(g) == 0 then
-            return UI.Hex("warn") .. (g.undos > 0 and "Red numbers repeat" or "No undos left, try Restart") .. "|r"
+            return UI.Hex("warn") .. (g.undos > 0 and "Red numbers are wrong" or "No undos left, try Restart") .. "|r"
         end
         if not self.input:HasFocus() then return UI.Hex("body") .. "Click a square to type|r" end
         return UI.Hex("body") .. (self.noting and "Typing notes" or "Type 1 to 9, Escape stops typing") .. "|r"

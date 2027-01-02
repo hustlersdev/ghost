@@ -1,6 +1,6 @@
 # GHOST features
 
-A page-by-page tour of GHOST 0.28.1. Each page has its own tab in one row along the bottom
+A page-by-page tour of GHOST 0.29.0. Each page has its own tab in one row along the bottom
 of the window, with **Settings** on its own at the right. Officer-only pages and buttons are hidden from members.
 
 Back to the [README](../README.md).
@@ -289,6 +289,7 @@ Escape works as usual in the game. The X closes the window.
 ### Minesweeper
 
 - Beginner, Intermediate, Expert and Custom boards.
+- The timer stops while the game is closed or minimized.
 - Leaderboards for each board, shared with the guild.
 - Pop-out window (`/mines`).
 
@@ -328,13 +329,20 @@ Escape works as usual in the game. The X closes the window.
 
 ### Pinball
 
-- An arcade table of GHOST's own, with three balls a game, bumpers, slingshots, lanes and a well.
+- Four machines of GHOST's own, each with its own layout and art, three balls a game:
+  - Graveyard: pumpkin bumpers under a full moon, and a ghost that wanders the hill until it is banished.
+  - Dragon's Lair: a dragon guarding its gold. Its drop targets fall when hit, and five hits slay the dragon.
+  - Moonwell: a pool that swirls the ball in and throws it back up through an arc of glowing mushrooms.
+  - Clockwork: turning gears that fling the ball, a furnace to feed and a third flipper.
+- The Games page lists the machines beside the table, and the arrows in the pop-out window switch between them. Switching
+  pauses a game, and each machine keeps its own until the next reload.
 - A and D (or the arrow keys, or the left and right mouse buttons) work the flippers. Holding Space or the left button
   pulls the plunger, and letting go launches the ball.
-- Hitting all five letters of GHOST lights the jackpot in the well. Lighting the three top lanes raises the score
-  multiplier, up to 5x, until the ball is lost. A ball lost in its first seconds comes back once.
+- Spelling the machine's word (GHOST, EMBER, LUNAR or STEAM) lights the jackpot in its well. The jackpot also brings a
+  second ball, and points are doubled while both are in play. Lighting all the lanes raises the score multiplier, up to
+  5x, until the ball is lost. A ball lost in its first seconds comes back once.
 - Escape, combat, typing in chat or closing the window pauses the game. The keyboard goes back to the character then.
-- Leaderboard of best scores, shared with the guild.
+- A leaderboard of best scores for each machine, shared with the guild.
 - Pop-out window (`/pinball`).
 
 ### Sudoku
@@ -343,7 +351,8 @@ Escape works as usual in the game. The X closes the window.
 - Three undos per puzzle. The Undo button, erasing a number and writing over one each use one. Notes are free.
 - Numbers come from the keyboard or the number row, and the arrow keys move between squares. N or a right-click on a
   square switches notes on and off.
-- Numbers that repeat in a row, column or box turn red.
+- A wrong number shows in red as soon as it is placed. Squares it repeats in its row, column or box get a red
+  background.
 - The clock starts with the puzzle and stops while the game is closed. An unfinished puzzle is kept for next time.
 - Leaderboards of best times and wins for each level, shared with the guild.
 - Pop-out window (`/sudoku`).

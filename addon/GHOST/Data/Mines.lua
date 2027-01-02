@@ -176,9 +176,19 @@ function Mines.Left(g)
     return g.n - g.flags
 end
 
+function Mines.Pause(g, clock)
+    if g.state == "playing" and not g.paused then g.paused = clock end
+end
+
+function Mines.Resume(g, clock)
+    if not g.paused then return end
+    g.started = g.started + math.max(0, clock - g.paused)
+    g.paused = nil
+end
+
 function Mines.Tenths(g, clock)
     if not g.started then return 0 end
-    local stop = g.ended or clock or g.started
+    local stop = g.ended or g.paused or clock or g.started
     return math.max(0, math.floor((stop - g.started) * 10))
 end
 

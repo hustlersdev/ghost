@@ -1010,6 +1010,13 @@ local CHANGE_TYPES = { { "Added", "Good" }, { "Changed", "faire" }, { "Fixed", "
 local CHANGE_AREAS = { "Overview", "Roster", "Teams", "Calendar", "Raids", "Loot", "Crafting", "Bank", "Scratchpad",
     "Layers", "LFG", "Sims", "Games", "Officers", "Settings", "Sync", "Chat", "General" }
 local CHANGES = {
+    { v = "0.29.0",
+        { "Added", "Games", "Four Pinball machines: Graveyard, Dragon's Lair, Moonwell and Clockwork" },
+        { "Added", "Games", "A guild leaderboard for each Pinball machine, with earlier scores kept under Graveyard" },
+        { "Added", "Games", "Pinball jackpots bring a second ball, and points double while both are in play" },
+        { "Changed", "Games", "Wrong Sudoku numbers show in red as soon as they are placed" },
+        { "Fixed", "Games", "The Minesweeper timer stops while the game is closed, minimized or on another page" },
+    },
     { v = "0.28.1",
         { "Fixed", "Games", "Escape deselects a game pop-out and leaves it open instead of closing it" },
         { "Fixed", "Games", "Escape on a selected pop-out pauses Pinball and Cryptfall" },
