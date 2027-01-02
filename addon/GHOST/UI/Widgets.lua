@@ -2914,11 +2914,17 @@ UI.WORD_PAINT = { hit = { 0.18, 0.50, 0.18, 1 }, near = { 0.64, 0.47, 0.04, 1 },
 
 UI.SUDOKU_PAINT = { thick = { 0.62, 0.48, 0.20, 1 }, thin = { 0.30, 0.26, 0.18, 1 }, empty = { 0.09, 0.08, 0.07, 1 },
     given = { 0.16, 0.15, 0.13, 1 }, near = { 0.23, 0.20, 0.14, 1 }, same = { 0.44, 0.34, 0.08, 1 },
-    clash = { 0.55, 0.12, 0.10, 1 }, key = { 0.25, 0.22, 0.17, 1 }, active = { 1, 0.82, 0, 1 } }
+    clash = { 0.55, 0.12, 0.10, 1 }, key = { 0.25, 0.22, 0.17, 1 }, active = { 1, 0.82, 0, 1 },
+    wrong = { 0.20, 0.05, 0.04, 1 }, bad = { 1, 0.30, 0.25, 1 } }
 
 function UI.SudokuPaint(tex, key)
     local c = UI.SUDOKU_PAINT[key] or UI.SUDOKU_PAINT.empty
     tex:SetColorTexture(c[1], c[2], c[3], c[4])
+end
+
+function UI.SudokuText(fs, key)
+    local c = UI.SUDOKU_PAINT[key]
+    fs:SetTextColor(c[1], c[2], c[3])
 end
 
 function UI.WordPaint(tex, key)
