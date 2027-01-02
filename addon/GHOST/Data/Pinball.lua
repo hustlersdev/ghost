@@ -1,19 +1,20 @@
 local ADDON, ns = ...
 
 local Pinball = ns:NewModule("Pinball")
+local Tables = ns.PinballTables
 
 local sqrt, sin, cos, floor, max, min, abs = math.sqrt, math.sin, math.cos, math.floor, math.max, math.min, math.abs
 
-Pinball.W, Pinball.H = 320, 550
+Pinball.W, Pinball.H = Tables.W, Tables.H
 Pinball.BALLS = 3
 Pinball.BALL_R = 8
+Pinball.MOST_BALLS = 2
 Pinball.MAX_MULT = 5
 Pinball.MOST = 999999990
 Pinball.SHARE_DELAY = 30
 Pinball.SAVE_TIME = 8
-Pinball.POINTS = { bumper = 100, sling = 20, target = 250, lit = 50, lane = 200, lanes = 1000, ghost = 2500, well = 500,
-    jackpot = 10000 }
-Pinball.LETTERS = { "G", "H", "O", "S", "T" }
+Pinball.POINTS = { bumper = 100, sling = 20, target = 250, lane = 200, lanes = 1000, spell = 2500, well = 500,
+    jackpot = 10000, spin = 30, gear = 50, pool = 10 }
 
 local STEP = 1 / 240
 local LONGEST = 0.05
@@ -21,115 +22,97 @@ local GRAVITY = 560
 local DRAG = 0.06
 local FASTEST = 1150
 local R = Pinball.BALL_R
-local CENTER = 146
-local LANE_X, REST_Y = 296, 496
+local LANE_X, REST_Y = Tables.LANE_X, Tables.REST_Y
 local LAUNCH_MIN, LAUNCH_MAX, CHARGE_TIME = 480, 1060, 1.1
-local FLIP_REST, FLIP_UP = math.rad(28), math.rad(-30)
+local FLIP_REST, FLIP_UP = Tables.FLIP_REST, Tables.FLIP_UP
 local FLIP_RISE, FLIP_FALL = 19, 11
-local FLIP_L, FLIP_R = 44, 5
+local FLIP_R = 5
 local FLIP_BOUNCE = 0.42
-local BUMPER_KICK, SLING_KICK = 330, 300
-local WELL_HOLD, WELL_REST = 0.9, 0.7
-local STUCK_SPEED, STUCK_TIME = 14, 2.5
+local BUMPER_KICK, SLING_KICK, BOSS_KICK = 330, 300, 300
+local GEAR_BOUNCE, GEAR_GRIP = 0.55, 0.8
+local SPIN_SLOW, SPIN_LEAST, SPIN_MOST = 1.6, 1.2, 16
+local WELL_HOLD, WELL_REST, EXTRA_WAIT = 0.9, 0.9, 0.8
+local STUCK_NEAR, STUCK_TIME = 10, 2.5
 local CELL = 40
 
-Pinball.FLIPPERS = { { x = CENTER - 54, y = 478, side = 1 }, { x = CENTER + 54, y = 478, side = -1 } }
-Pinball.FLIPPER = { length = FLIP_L, radius = FLIP_R, rest = FLIP_REST, up = FLIP_UP }
-Pinball.BUMPERS = { { x = 108, y = 176, r = 18 }, { x = 184, y = 176, r = 18 }, { x = 146, y = 236, r = 18 } }
-Pinball.LANES = { { x = 118, y = 90 }, { x = 146, y = 90 }, { x = 174, y = 90 } }
-Pinball.WELL = { x = 257, y = 296, r = 11 }
-Pinball.TARGETS = {}
-Pinball.LAMPS = { { x = 104, y = 400 }, { x = 132, y = 400 }, { x = 160, y = 400 }, { x = 188, y = 400 } }
-Pinball.ARROW = { x = 224, y = 296 }
+Pinball.FLIPPER = { radius = FLIP_R, rest = FLIP_REST, up = FLIP_UP }
 Pinball.PLUNGER = { x = LANE_X, y = REST_Y + R }
+Pinball.MACHINES = Tables.LIST
+Pinball.FIRST = Tables.LIST[1].key
 
-local walls = {}
-local function wall(x1, y1, x2, y2, r, bounce, kind, i)
-    local dx, dy = x2 - x1, y2 - y1
-    walls[#walls + 1] = { x1 = x1, y1 = y1, x2 = x2, y2 = y2, dx = dx, dy = dy, len = dx * dx + dy * dy, r = r or 2,
-        bounce = bounce or 0.45, kind = kind, i = i }
+function Pinball.Machine(key)
+    return Tables.BY_KEY[key] or Tables.LIST[1]
 end
-
-local function mirrored(x1, y1, x2, y2, r, bounce, kind)
-    wall(x1, y1, x2, y2, r, bounce, kind, kind and 1)
-    wall(2 * CENTER - x1, y1, 2 * CENTER - x2, y2, r, bounce, kind, kind and 2)
-end
-
-local DOME_X, DOME_Y, DOME_R, DOME_PARTS = 160, 160, 150, 28
-do
-    local px, py = DOME_X - DOME_R, DOME_Y
-    for i = 1, DOME_PARTS do
-        local a = math.pi - math.pi * i / DOME_PARTS
-        local x, y = DOME_X + DOME_R * cos(a), DOME_Y - DOME_R * sin(a)
-        wall(px, py, x, y, 1, 0.3)
-        px, py = x, y
-    end
-    wall(10, 160, 10, 560, 1, 0.45)
-    wall(310, 160, 310, 560, 1, 0.2)
-    wall(282, 150, 282, 560, 2, 0.45)
-    wall(282, 150, 304, 118, 2, 0.45, "gate")
-    for i = 0, 3 do wall(104 + 28 * i, 78, 104 + 28 * i, 102, 3, 0.5) end
-    wall(52, 52, 63, 63, 3, 0.55)
-    mirrored(10, 350, 25, 376, 1, 0.45)
-    mirrored(31, 404, 31, 444, 2, 0.35)
-    mirrored(31, 444, 92, 476, 2, 0.2)
-    mirrored(59, 392, 59, 434, 3, 0.4)
-    mirrored(59, 434, 84, 448, 3, 0.3)
-    mirrored(59, 392, 84, 448, 3, 0.4, "sling")
-    for i = 1, #Pinball.LETTERS do
-        local top = 206 + (i - 1) * 28
-        wall(13, top, 13, top + 24, 2, 0.55, "target", i)
-        Pinball.TARGETS[i] = { x = 13, y = top + 12 }
-    end
-    wall(272, 276, 281, 260, 2, 0.4)
-    wall(272, 276, 272, 312, 2, 0.4)
-    wall(272, 312, 262, 318, 2, 0.4)
-end
-Pinball.WALLS = walls
 
 local COLS, ROWS = math.ceil(Pinball.W / CELL), math.ceil(Pinball.H / CELL) + 1
-local near = {}
-do
-    local function gap(w, cx, cy)
-        local t = w.len > 0 and max(0, min(1, ((cx - w.x1) * w.dx + (cy - w.y1) * w.dy) / w.len)) or 0
-        local x, y = w.x1 + w.dx * t - cx, w.y1 + w.dy * t - cy
-        return sqrt(x * x + y * y)
-    end
+
+local function gap(w, cx, cy)
+    local t = w.len > 0 and max(0, min(1, ((cx - w.x1) * w.dx + (cy - w.y1) * w.dy) / w.len)) or 0
+    local x, y = w.x1 + w.dx * t - cx, w.y1 + w.dy * t - cy
+    return sqrt(x * x + y * y)
+end
+
+local function nearby(m)
+    if m.near then return m.near end
+    local near = {}
     for row = 0, ROWS - 1 do
         for col = 0, COLS - 1 do
             local list = {}
             local cx, cy = (col + 0.5) * CELL, (row + 0.5) * CELL
-            for _, w in ipairs(walls) do
+            for _, w in ipairs(m.walls) do
                 if gap(w, cx, cy) <= CELL * 0.71 + R + w.r + 6 then list[#list + 1] = w end
             end
             near[row * COLS + col] = list
         end
     end
+    m.near = near
+    return near
 end
 
-local function emit(g, kind, i)
+local function emit(g, kind, i, x, y, points)
     if g.events >= 32 then return end
     g.events = g.events + 1
-    g.kinds[g.events], g.which[g.events] = kind, i or 0
+    local n = g.events
+    g.kinds[n], g.which[n], g.atX[n], g.atY[n], g.won[n] = kind, i or 0, x or 0, y or 0, points or 0
 end
 
 local function award(g, points)
-    g.score = min(Pinball.MOST, g.score + points * g.mult)
+    points = points * g.mult * max(1, #g.balls)
+    g.score = min(Pinball.MOST, g.score + points)
+    return points
+end
+
+local function serve(b)
+    b.x, b.y, b.vx, b.vy = LANE_X, REST_Y, 0, 0
+    b.lane, b.wait, b.slow, b.held, b.rest = true, true, 0, nil, 0
+    b.atX, b.atY = b.x, b.y
+    return b
 end
 
 local function newBall(g)
-    local b = g.ball
-    b.x, b.y, b.vx, b.vy = LANE_X, REST_Y, 0, 0
-    b.lane, b.wait, b.slow, b.held, b.rest = true, true, 0, nil, 0
-    g.charge, g.charging = 0, false
+    for i = #g.balls, 2, -1 do g.balls[i] = nil end
+    g.ball = serve(g.balls[1] or { over = {} })
+    g.balls[1] = g.ball
+    g.charge, g.charging, g.extra = 0, false, nil
 end
 
-function Pinball.New(rand)
-    local g = { state = "play", score = 0, number = 1, mult = 1, lanes = {}, letters = {}, over = {}, ball = {},
-        flip = { FLIP_REST, FLIP_REST }, turn = { 0, 0 }, held = { false, false }, events = 0, kinds = {}, which = {},
-        rand = rand or math.random, left = 0, clock = 0, jackpot = false, save = nil, saved = false }
-    for i = 1, #Pinball.LANES do g.lanes[i], g.over[i] = false, false end
-    for i = 1, #Pinball.LETTERS do g.letters[i] = false end
+local function newBoss(g)
+    local m = g.machine.boss
+    if m then g.boss = { x = m.x, y = m.y, hits = 0, away = 0, clock = 0 } end
+end
+
+function Pinball.New(rand, key)
+    local m = Pinball.Machine(key)
+    local g = { machine = m, state = "play", score = 0, number = 1, mult = 1, lanes = {}, letters = {}, balls = {},
+        flip = {}, turn = {}, held = { false, false }, events = 0, kinds = {}, which = {}, atX = {}, atY = {}, won = {},
+        rand = rand or math.random, left = 0, clock = 0, jackpot = false, save = nil, saved = false, spin = {},
+        phase = {}, gear = {}, near = nearby(m) }
+    for i = 1, #m.lanes do g.lanes[i] = false end
+    for i = 1, #m.targets do g.letters[i] = false end
+    for i = 1, #m.flippers do g.flip[i], g.turn[i] = FLIP_REST, 0 end
+    for i = 1, #m.spinners do g.spin[i], g.phase[i] = 0, 0 end
+    for i = 1, #m.gears do g.gear[i] = 0 end
+    newBoss(g)
     newBall(g)
     return g
 end
@@ -180,7 +163,16 @@ function Pinball.Release(g)
     if g.charging then g.charging, g.charge = false, 0 end
 end
 
-local function drained(g)
+local function drained(g, i)
+    if #g.balls > 1 or g.extra then
+        table.remove(g.balls, i)
+        if #g.balls == 0 then
+            g.extra = 0
+        else
+            g.ball = g.balls[1]
+        end
+        return
+    end
     if g.save and g.save > 0 and not g.saved then
         g.saved = true
         newBall(g)
@@ -199,40 +191,39 @@ local function drained(g)
     newBall(g)
 end
 
+local function full(list)
+    for k = 1, #list do
+        if not list[k] then return false end
+    end
+    for k = 1, #list do list[k] = false end
+    return true
+end
+
 local function target(g, i)
-    if g.letters[i] then
-        award(g, Pinball.POINTS.lit)
-        emit(g, "tap", i)
-        return
-    end
+    local n = #g.letters
+    while g.letters[i] do i = i % n + 1 end
+    local p = g.machine.targets[i]
     g.letters[i] = true
-    award(g, Pinball.POINTS.target)
-    emit(g, "target", i)
-    for k = 1, #g.letters do
-        if not g.letters[k] then return end
-    end
-    for k = 1, #g.letters do g.letters[k] = false end
+    emit(g, "target", i, p.lx, p.ly, award(g, Pinball.POINTS.target))
+    if not full(g.letters) then return end
     g.jackpot = true
-    award(g, Pinball.POINTS.ghost)
-    emit(g, "ghost")
+    emit(g, "spell", 0, 146, 350, award(g, Pinball.POINTS.spell))
 end
 
 local function lane(g, i)
     if g.lanes[i] then return end
     g.lanes[i] = true
-    award(g, Pinball.POINTS.lane)
-    emit(g, "lane", i)
-    for k = 1, #g.lanes do
-        if not g.lanes[k] then return end
-    end
-    for k = 1, #g.lanes do g.lanes[k] = false end
-    award(g, Pinball.POINTS.lanes)
+    local p = g.machine.lanes[i]
+    emit(g, "lane", i, p.x, p.y, award(g, Pinball.POINTS.lane))
+    if not full(g.lanes) then return end
+    local points = award(g, Pinball.POINTS.lanes)
     g.mult = min(Pinball.MAX_MULT, g.mult + 1)
-    emit(g, "mult", g.mult)
+    emit(g, "mult", g.mult, 146, 384, points)
 end
 
 local function hitWall(g, b, w)
-    if w.kind == "gate" and b.lane then return end
+    local kind = w.kind
+    if kind == "gate" and b.lane or kind == "drop" and g.letters[w.i] then return end
     local t = ((b.x - w.x1) * w.dx + (b.y - w.y1) * w.dy) / w.len
     if t < 0 then t = 0 elseif t > 1 then t = 1 end
     local nx, ny = b.x - (w.x1 + w.dx * t), b.y - (w.y1 + w.dy * t)
@@ -246,41 +237,76 @@ local function hitWall(g, b, w)
     if vn >= 0 then return end
     local out = -vn * w.bounce
     if out < 12 then out = 0 end
-    if w.kind == "sling" and vn < -40 and t > 0.08 and t < 0.92 then
+    if kind == "sling" and vn < -40 and t > 0.08 and t < 0.92 then
         out = max(out, SLING_KICK + 60 * g.rand())
-        award(g, Pinball.POINTS.sling)
-        emit(g, "sling", w.i)
-    elseif w.kind == "target" and vn < -30 then
+        emit(g, "sling", w.i, b.x, b.y, award(g, Pinball.POINTS.sling))
+    elseif (kind == "target" or kind == "drop") and vn < -30 then
         target(g, w.i)
     end
     b.vx, b.vy = b.vx + (out - vn) * nx, b.vy + (out - vn) * ny
 end
 
-local function hitBumper(g, b, i)
-    local p = Pinball.BUMPERS[i]
-    local nx, ny = b.x - p.x, b.y - p.y
-    local reach = R + p.r
+local function touch(b, x, y, r)
+    local nx, ny = b.x - x, b.y - y
+    local reach = R + r
     local d2 = nx * nx + ny * ny
     if d2 >= reach * reach or d2 == 0 then return end
     local d = sqrt(d2)
     nx, ny = nx / d, ny / d
-    b.x, b.y = p.x + nx * reach, p.y + ny * reach
+    b.x, b.y = x + nx * reach, y + ny * reach
     local vn = b.vx * nx + b.vy * ny
-    if vn >= 0 then return end
-    local out = max(-vn * 0.6, BUMPER_KICK)
+    if vn < 0 then return nx, ny, vn end
+end
+
+local function kick(g, b, nx, ny, vn, least)
+    local out = max(-vn * 0.6, least)
     local side = (g.rand() - 0.5) * 80
     b.vx, b.vy = b.vx + (out - vn) * nx - side * ny, b.vy + (out - vn) * ny + side * nx
-    award(g, Pinball.POINTS.bumper)
-    emit(g, "bumper", i)
+end
+
+local function hitBumper(g, b, i)
+    local p = g.machine.bumpers[i]
+    local nx, ny, vn = touch(b, p.x, p.y, p.r)
+    if not nx then return end
+    kick(g, b, nx, ny, vn, BUMPER_KICK)
+    emit(g, "bumper", i, p.x, p.y, award(g, Pinball.POINTS.bumper))
+end
+
+local function hitBoss(g, b)
+    local m, s = g.machine.boss, g.boss
+    if s.away > 0 then return end
+    local nx, ny, vn = touch(b, s.x, s.y, m.r)
+    if not nx then return end
+    kick(g, b, nx, ny, vn, BOSS_KICK)
+    s.hits = s.hits + 1
+    if s.hits < m.hits then
+        emit(g, "boss", s.hits, s.x, s.y, award(g, m.points))
+        return
+    end
+    s.hits, s.away = 0, m.away
+    emit(g, "slain", 0, s.x, s.y, award(g, m.bonus))
+end
+
+local function hitGear(g, b, i)
+    local p = g.machine.gears[i]
+    local nx, ny, vn = touch(b, p.x, p.y, p.r)
+    if not nx then return end
+    local out = -vn * GEAR_BOUNCE
+    local tx, ty = -ny, nx
+    local pull = (p.turn * p.r * 1.6 - (b.vx * tx + b.vy * ty)) * GEAR_GRIP
+    b.vx, b.vy = b.vx + (out - vn) * nx + pull * tx, b.vy + (out - vn) * ny + pull * ty
+    if vn < -50 then emit(g, "gear", i, b.x, b.y, award(g, Pinball.POINTS.gear)) end
 end
 
 local function hitFlipper(g, b, i)
-    local f = Pinball.FLIPPERS[i]
+    local f = g.machine.flippers[i]
+    local rx, ry = b.x - f.x, b.y - f.y
+    local long = f.length + FLIP_R + R
+    if abs(rx) > long or abs(ry) > long then return end
     local a = g.flip[i]
     local dx, dy = cos(a) * f.side, sin(a)
-    local rx, ry = b.x - f.x, b.y - f.y
     local s = rx * dx + ry * dy
-    if s < 0 then s = 0 elseif s > FLIP_L then s = FLIP_L end
+    if s < 0 then s = 0 elseif s > f.length then s = f.length end
     local nx, ny = rx - dx * s, ry - dy * s
     local reach = R + FLIP_R
     local d2 = nx * nx + ny * ny
@@ -297,9 +323,13 @@ local function hitFlipper(g, b, i)
     b.vx, b.vy = b.vx + (out - vn) * nx, b.vy + (out - vn) * ny
 end
 
+local function held(g, i)
+    return g.held[g.machine.flippers[i].side == 1 and 1 or 2]
+end
+
 local function swing(g, i, dt)
     local a = g.flip[i]
-    local goal = g.held[i] and FLIP_UP or FLIP_REST
+    local goal = held(g, i) and FLIP_UP or FLIP_REST
     if a == goal then
         g.turn[i] = 0
         return
@@ -313,14 +343,19 @@ local function swing(g, i, dt)
     end
 end
 
+local function eject(g, b)
+    local p = g.machine.well
+    b.held, b.rest = nil, WELL_REST
+    b.vx, b.vy = p.vx + p.wide * g.rand(), p.vy + p.tall * g.rand()
+    emit(g, "eject", 0, p.x, p.y)
+end
+
 local function well(g, b, dt)
-    local p = Pinball.WELL
+    local p = g.machine.well
     if b.held then
         b.held = b.held - dt
         if b.held > 0 then return true end
-        b.held, b.rest = nil, WELL_REST
-        b.vx, b.vy = -(150 + 90 * g.rand()), 40 + 60 * g.rand()
-        emit(g, "eject")
+        eject(g, b)
         return false
     end
     if b.rest > 0 then
@@ -333,71 +368,166 @@ local function well(g, b, dt)
     b.x, b.y, b.vx, b.vy = p.x, p.y, 0, 0
     if g.jackpot then
         g.jackpot = false
-        award(g, Pinball.POINTS.jackpot)
-        emit(g, "jackpot")
+        emit(g, "jackpot", 0, p.x, p.y, award(g, Pinball.POINTS.jackpot))
+        if #g.balls < Pinball.MOST_BALLS and not g.extra then g.extra = WELL_HOLD + EXTRA_WAIT end
     else
-        award(g, Pinball.POINTS.well)
-        emit(g, "well")
+        emit(g, "well", 0, p.x, p.y, award(g, Pinball.POINTS.well))
     end
     return true
 end
 
-local function step(g, dt)
-    swing(g, 1, dt)
-    swing(g, 2, dt)
-    if g.state ~= "play" then return end
-    local b = g.ball
-    if b.wait then
-        if g.charging then g.charge = min(1, g.charge + dt / CHARGE_TIME) end
+local function extra(g, dt)
+    g.extra = g.extra - dt
+    if g.extra > 0 then return end
+    for _, b in ipairs(g.balls) do
+        if b.held then return end
+    end
+    g.extra = nil
+    local p = g.machine.well
+    local b = serve({ over = {} })
+    b.lane, b.wait, b.x, b.y = false, false, p.x, p.y
+    g.balls[#g.balls + 1] = b
+    g.ball = g.balls[1]
+    eject(g, b)
+    if #g.balls > 1 then emit(g, "multi", 0, p.x, p.y) end
+end
+
+local function swirl(g, b, dt)
+    local p = g.machine.pool
+    if b.rest > 0 then return end
+    local dx, dy = p.x - b.x, p.y - b.y
+    local d2 = dx * dx + dy * dy
+    if d2 > p.r * p.r or d2 < 1 then
+        b.wet = nil
         return
     end
-    if g.save and g.save > 0 then g.save = g.save - dt end
+    local d = sqrt(d2)
+    dx, dy = dx / d, dy / d
+    local keep = 1 - p.drag * dt
+    b.vx = (b.vx + (dx * p.pull - dy * p.swirl) * dt) * keep
+    b.vy = (b.vy + (dy * p.pull + dx * p.swirl) * dt) * keep
+    b.wet = (b.wet or 0) + dt
+    if b.wet > 0.12 then
+        b.wet = 0
+        award(g, Pinball.POINTS.pool)
+    end
+end
+
+local function spinners(g, b, was)
+    for i, p in ipairs(g.machine.spinners) do
+        if b.x > p.x1 and b.x < p.x2 and (was < p.y) ~= (b.y < p.y) then
+            g.spin[i] = max(-SPIN_MOST, min(SPIN_MOST, b.vy / 26))
+        end
+    end
+end
+
+local function turning(g, dt)
+    for i = 1, #g.spin do
+        local v = g.spin[i]
+        if v ~= 0 then
+            local before = floor(g.phase[i])
+            g.phase[i] = g.phase[i] + v * dt
+            if floor(g.phase[i]) ~= before then
+                local p = g.machine.spinners[i]
+                emit(g, "spin", i, (p.x1 + p.x2) / 2, p.y, award(g, Pinball.POINTS.spin))
+            end
+            v = v * (1 - SPIN_SLOW * dt)
+            g.spin[i] = abs(v) > SPIN_LEAST and v or 0
+        end
+    end
+    for i = 1, #g.gear do g.gear[i] = (g.gear[i] + g.machine.gears[i].turn * dt) % (2 * math.pi) end
+    local s, m = g.boss, g.machine.boss
+    if not s then return end
+    if s.away > 0 then
+        s.away = s.away - dt
+        if s.away <= 0 then
+            s.away = 0
+            emit(g, "back", 0, s.x, s.y)
+        end
+        return
+    end
+    s.clock = s.clock + dt * m.pace
+    s.x = m.x + m.sway * sin(s.clock)
+end
+
+local function collide(a, b)
+    local nx, ny = b.x - a.x, b.y - a.y
+    local d2 = nx * nx + ny * ny
+    if d2 >= 4 * R * R or d2 == 0 or a.held or b.held then return end
+    local d = sqrt(d2)
+    nx, ny = nx / d, ny / d
+    local push = R - d / 2
+    a.x, a.y, b.x, b.y = a.x - nx * push, a.y - ny * push, b.x + nx * push, b.y + ny * push
+    local vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
+    if vn >= 0 then return end
+    vn = vn * 0.95
+    a.vx, a.vy, b.vx, b.vy = a.vx + vn * nx, a.vy + vn * ny, b.vx - vn * nx, b.vy - vn * ny
+end
+
+local function move(g, i, dt)
+    local b, m = g.balls[i], g.machine
     if well(g, b, dt) then return end
     b.vy = b.vy + GRAVITY * dt
+    if m.pool then swirl(g, b, dt) end
     local keep = 1 - DRAG * dt
     b.vx, b.vy = b.vx * keep, b.vy * keep
     local speed = sqrt(b.vx * b.vx + b.vy * b.vy)
     if speed > FASTEST then
         b.vx, b.vy = b.vx * FASTEST / speed, b.vy * FASTEST / speed
     end
+    local was = b.y
     b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
     if b.lane then
         if b.x < 268 then
             b.lane = false
             if not g.save then g.save = Pinball.SAVE_TIME end
         elseif b.y >= REST_Y and b.vy > 0 then
-            b.x, b.y, b.vx, b.vy, b.wait = LANE_X, REST_Y, 0, 0, true
+            serve(b)
             return
         end
     end
+    spinners(g, b, was)
     local col, row = floor(b.x / CELL), floor(b.y / CELL)
     if col < 0 then col = 0 elseif col >= COLS then col = COLS - 1 end
     if row < 0 then row = 0 elseif row >= ROWS then row = ROWS - 1 end
-    local list = near[row * COLS + col]
-    for i = 1, #list do hitWall(g, b, list[i]) end
-    if b.y > 130 and b.y < 270 then
-        for i = 1, #Pinball.BUMPERS do hitBumper(g, b, i) end
-    elseif b.y > 420 then
-        hitFlipper(g, b, 1)
-        hitFlipper(g, b, 2)
-    elseif b.y < 120 then
-        for i = 1, #Pinball.LANES do
-            local l = Pinball.LANES[i]
+    local list = g.near[row * COLS + col]
+    for k = 1, #list do hitWall(g, b, list[k]) end
+    for k = 1, #m.flippers do hitFlipper(g, b, k) end
+    if b.y < 360 and not b.lane then
+        for k = 1, #m.bumpers do hitBumper(g, b, k) end
+        for k = 1, #m.gears do hitGear(g, b, k) end
+        if g.boss then hitBoss(g, b) end
+        for k = 1, #m.lanes do
+            local l = m.lanes[k]
             local on = abs(b.x - l.x) < 11 and abs(b.y - l.y) < 9
-            if on and not g.over[i] then lane(g, i) end
-            g.over[i] = on
+            if on and not b.over[k] then lane(g, k) end
+            b.over[k] = on
         end
     end
-    if b.y > Pinball.H + R then return drained(g) end
-    if speed < STUCK_SPEED and not g.held[1] and not g.held[2] then
-        b.slow = b.slow + dt
-        if b.slow > STUCK_TIME then
-            b.slow = 0
-            b.vx, b.vy = (g.rand() - 0.5) * 260, -160
-        end
-    else
+    if b.y > Pinball.H + R then return drained(g, i) end
+    if g.held[1] or g.held[2] or abs(b.x - b.atX) + abs(b.y - b.atY) > STUCK_NEAR then
+        b.slow, b.atX, b.atY = 0, b.x, b.y
+        return
+    end
+    b.slow = b.slow + dt
+    if b.slow > STUCK_TIME then
         b.slow = 0
+        b.vx, b.vy = (g.rand() - 0.5) * 300, -200
     end
+end
+
+local function step(g, dt)
+    for i = 1, #g.flip do swing(g, i, dt) end
+    if g.state ~= "play" then return end
+    if g.ball.wait then
+        if g.charging then g.charge = min(1, g.charge + dt / CHARGE_TIME) end
+        return
+    end
+    if g.save and g.save > 0 then g.save = g.save - dt end
+    turning(g, dt)
+    if g.extra then extra(g, dt) end
+    if #g.balls > 1 then collide(g.balls[1], g.balls[2]) end
+    for i = #g.balls, 1, -1 do move(g, i, dt) end
 end
 
 function Pinball.Advance(g, elapsed)
@@ -411,17 +541,28 @@ function Pinball.Advance(g, elapsed)
 end
 
 function Pinball.Idle(g)
-    if g.flip[1] ~= (g.held[1] and FLIP_UP or FLIP_REST) then return false end
-    if g.flip[2] ~= (g.held[2] and FLIP_UP or FLIP_REST) then return false end
+    for i = 1, #g.flip do
+        if g.flip[i] ~= (held(g, i) and FLIP_UP or FLIP_REST) then return false end
+    end
     return g.state == "over" or (g.ball.wait and not g.charging) or false
 end
 
-function Pinball.Clean(pb)
+local function cleanOne(pb)
     if type(pb) ~= "table" then return nil end
     local s, n = tonumber(pb.s), tonumber(pb.n)
     if not s or s ~= s or s < 10 or s > Pinball.MOST or s % 10 ~= 0 then return nil end
     if not n or n ~= floor(n) or n < 1 or n > 999999 then return nil end
     return { s = s, n = n }
+end
+
+function Pinball.Clean(pb)
+    if type(pb) ~= "table" then return nil end
+    local out = cleanOne(pb) or {}
+    for i = 2, #Tables.LIST do
+        local key = Tables.LIST[i].key
+        out[key] = cleanOne(pb[key])
+    end
+    return next(out) and out or nil
 end
 
 function Pinball.Format(n)
@@ -433,26 +574,28 @@ function Pinball.Format(n)
     return s
 end
 
-local function record()
+local function record(key)
     ns.db = ns.db or {}
     ns.db.pinball = ns.db.pinball or {}
-    return ns.db.pinball
+    local all = ns.db.pinball
+    if not key or key == Pinball.FIRST then return all end
+    if type(all[key]) ~= "table" then all[key] = {} end
+    return all[key]
 end
 
-function Pinball:Record()
-    local r = record()
+function Pinball:Record(key)
+    local r = record(key)
     return r.s, r.n or 0, r.last, r.at
 end
 
 function Pinball:Shared()
-    local r = record()
-    return Pinball.Clean({ s = r.s, n = r.n })
+    return Pinball.Clean(record())
 end
 
 function Pinball:Finished(g)
     if g.state ~= "over" or g.counted then return false end
     g.counted = true
-    local r = record()
+    local r = record(g.machine.key)
     r.n, r.last = (r.n or 0) + 1, g.score
     local best = g.score >= 10 and g.score > (r.s or 0)
     if best then
@@ -463,7 +606,13 @@ function Pinball:Finished(g)
     return best
 end
 
-function Pinball:Board()
-    return ns.Roster:Standings(function(report) return Pinball.Clean(report.pb) end,
-        function() return self:Shared() end, function(a, b) return a.s > b.s end)
+function Pinball:Board(key)
+    key = Pinball.Machine(key).key
+    local function pick(pb)
+        if not pb then return nil end
+        if key ~= Pinball.FIRST then return pb[key] end
+        return pb.s and { s = pb.s, n = pb.n } or nil
+    end
+    return ns.Roster:Standings(function(report) return pick(Pinball.Clean(report.pb)) end,
+        function() return pick(self:Shared()) end, function(a, b) return a.s > b.s end)
 end
