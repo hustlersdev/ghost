@@ -103,6 +103,10 @@ function Sudoku.Clash(g, i)
     return d ~= nil and Sudoku.Seen(g, i, d)
 end
 
+function Sudoku.Wrong(g, i)
+    return g.put[i] ~= nil and g.put[i] ~= Sudoku.Answer(g, i)
+end
+
 function Sudoku.Left(g, d)
     local n = 9
     for i = 1, CELLS do

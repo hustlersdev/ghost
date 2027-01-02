@@ -343,7 +343,8 @@ Escape works as usual in the game. The X closes the window.
 - Three undos per puzzle. The Undo button, erasing a number and writing over one each use one. Notes are free.
 - Numbers come from the keyboard or the number row, and the arrow keys move between squares. N or a right-click on a
   square switches notes on and off.
-- Numbers that repeat in a row, column or box turn red.
+- A wrong number shows in red as soon as it is placed. Squares it repeats in its row, column or box get a red
+  background.
 - The clock starts with the puzzle and stops while the game is closed. An unfinished puzzle is kept for next time.
 - Leaderboards of best times and wins for each level, shared with the guild.
 - Pop-out window (`/sudoku`).

@@ -299,6 +299,29 @@ describe("Sudoku page", function()
         assert.are.same({}, c.errors)
     end)
 
+    it("shows a wrong number in red even when nothing repeats", function()
+        click(P.start)
+        local g = S:Game("e")
+        local i, d
+        for _, j in ipairs(blanks(S, g)) do
+            for n = 1, 9 do
+                if not d and n ~= S.Answer(g, j) and not S.Seen(g, j, n) then i, d = j, n end
+            end
+        end
+        local shade
+        P.cells[i].text.SetTextColor = function(_, ...) shade = { ... } end
+        local bad = c.ns.UI.SUDOKU_PAINT.bad
+        S:Play("e", "Place", i, d)
+        assert.is_false(S.Clash(g, i))
+        assert.are.equal("wrong", P.cells[i].look)
+        assert.are.same({ bad[1], bad[2], bad[3] }, shade)
+        S:Play("e", "Place", i, S.Answer(g, i))
+        assert.is_false(S.Wrong(g, i))
+        assert.are_not.equal("wrong", P.cells[i].look)
+        assert.is_true(shade[3] > shade[1])
+        assert.are.same({}, c.errors)
+    end)
+
     it("shows the solved time and asks before dropping an unfinished puzzle", function()
         click(P.start)
         S:Game("e").t = 372
